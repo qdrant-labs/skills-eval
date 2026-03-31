@@ -1,0 +1,12 @@
+{
+  "eval_id": 1,
+  "eval_name": "eval-1",
+  "prompt": "hey so we have about 50M vectors with 768 dimensions in qdrant and we're running on a single 64gb ram node. searches are getting slow, like 200ms p99, and we need to get that under 50ms. should we add more nodes or what?",
+  "assertions": [
+    "Mentions quantization as a way to reduce memory usage",
+    "Distinguishes between latency and throughput optimization",
+    "Recommends checking RAM utilization before adding nodes",
+    "Suggests increasing segment count for lower latency",
+    "Does not immediately jump to horizontal scaling"
+  ]
+}

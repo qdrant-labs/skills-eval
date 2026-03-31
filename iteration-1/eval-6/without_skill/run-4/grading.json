@@ -1,0 +1,35 @@
+{
+  "expectations": [
+    {
+      "text": "Recommends reducing segment count (default_segment_number: 2)",
+      "passed": true,
+      "evidence": "Recommends `default_segment_number: 2` in step 2"
+    },
+    {
+      "text": "Suggests quantization with always_ram=true",
+      "passed": true,
+      "evidence": "Step 1 shows scalar quantization with `always_ram: true`"
+    },
+    {
+      "text": "Mentions batch search API to amortize overhead",
+      "passed": true,
+      "evidence": "Step 7 recommends batch search to amortize network and request overhead"
+    },
+    {
+      "text": "Suggests limiting optimizer CPU budget to reserve cores for queries",
+      "passed": true,
+      "evidence": "Step 3 sets `optimizer_cpu_budget: 2` to reserve 6 of 8 cores for search"
+    },
+    {
+      "text": "Only recommends horizontal scaling (replicas) after tuning is exhausted",
+      "passed": true,
+      "evidence": "Horizontal scaling with `replication_factor: 2` is mentioned only in \"If Still Not Enough\" section after all tuning steps"
+    }
+  ],
+  "summary": {
+    "passed": 5,
+    "failed": 0,
+    "total": 5,
+    "pass_rate": 1.0
+  }
+}

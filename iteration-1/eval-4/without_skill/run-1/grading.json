@@ -1,0 +1,35 @@
+{
+  "expectations": [
+    {
+      "text": "Explains that adding nodes doesn't automatically redistribute data",
+      "passed": true,
+      "evidence": "\"After adding nodes to a Qdrant cluster, shards don't automatically move.\""
+    },
+    {
+      "text": "Mentions the shard move API for redistribution",
+      "passed": true,
+      "evidence": "Mentions replicate_shard, drop_replica, and move_shard APIs for redistribution"
+    },
+    {
+      "text": "Recommends a shard count that's a multiple of node count",
+      "passed": true,
+      "evidence": "Recommends shard_number: 5 to match 5 nodes for even distribution"
+    },
+    {
+      "text": "Warns that resharding is expensive and time-consuming",
+      "passed": false,
+      "evidence": "Only says resharding requires \"recreating the collection\" and re-indexing, doesn't explicitly warn it's expensive/time-consuming"
+    },
+    {
+      "text": "Mentions that resharding is only available in Qdrant Cloud",
+      "passed": false,
+      "evidence": "Does not mention resharding being limited to Qdrant Cloud; presents it as generally available"
+    }
+  ],
+  "summary": {
+    "passed": 3,
+    "failed": 2,
+    "total": 5,
+    "pass_rate": 0.6
+  }
+}

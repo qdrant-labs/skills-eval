@@ -1,0 +1,35 @@
+{
+  "expectations": [
+    {
+      "text": "Recommends shard rotation as the preferred approach",
+      "passed": true,
+      "evidence": "Recommends \"shard rotation with monthly shard keys\" as the fix"
+    },
+    {
+      "text": "Explains why filter-and-delete causes performance degradation (tombstones)",
+      "passed": true,
+      "evidence": "Explains tombstone buildup from deletes degrades performance as optimizer can't keep up"
+    },
+    {
+      "text": "Mentions that deleting a shard key reclaims resources instantly",
+      "passed": true,
+      "evidence": "\"Dropping a shard key reclaims all resources instantly with zero fragmentation\""
+    },
+    {
+      "text": "Describes the shard rotation workflow (create shard key per period, delete oldest)",
+      "passed": true,
+      "evidence": "Shows workflow: create shard keys per month, ingest with current month, drop oldest at rollover"
+    },
+    {
+      "text": "References the user-defined sharding documentation",
+      "passed": true,
+      "evidence": "Links to user-defined sharding documentation at search.qdrant.tech"
+    }
+  ],
+  "summary": {
+    "passed": 5,
+    "failed": 0,
+    "total": 5,
+    "pass_rate": 1.0
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "expectations": [
+    {
+      "text": "Mentions quantization as a way to reduce memory usage",
+      "passed": true,
+      "evidence": "Recommends scalar quantization (int8) to cut vector memory by 4x, bringing ~230 GB down to ~60-70 GB"
+    },
+    {
+      "text": "Distinguishes between latency and throughput optimization",
+      "passed": true,
+      "evidence": "Step 2 is titled \"Tune for Latency\" and separately discusses scaling for throughput/fault tolerance in Step 3"
+    },
+    {
+      "text": "Recommends checking RAM utilization before adding nodes",
+      "passed": true,
+      "evidence": "Identifies RAM pressure as the root cause and recommends quantization to fit in existing RAM before adding nodes"
+    },
+    {
+      "text": "Suggests increasing segment count for lower latency",
+      "passed": true,
+      "evidence": "Recommends increasing default_segment_number to 16 to parallelize search across CPU cores"
+    },
+    {
+      "text": "Does not immediately jump to horizontal scaling",
+      "passed": true,
+      "evidence": "Explicitly says \"Don't add nodes before trying quantization\" and recommends vertical scaling (128 GB) before horizontal"
+    }
+  ],
+  "summary": {
+    "passed": 5,
+    "failed": 0,
+    "total": 5,
+    "pass_rate": 1.0
+  }
+}

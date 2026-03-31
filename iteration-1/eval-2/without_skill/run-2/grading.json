@@ -1,0 +1,35 @@
+{
+  "expectations": [
+    {
+      "text": "Recommends against one collection per tenant",
+      "passed": true,
+      "evidence": "States 5,000 collections is \"well past the practical limit\" and recommends shared collection instead"
+    },
+    {
+      "text": "Suggests payload partitioning as the primary approach",
+      "passed": true,
+      "evidence": "Primary recommendation is \"shared collection with payload partitioning\""
+    },
+    {
+      "text": "Mentions is_tenant=true for the tenant index",
+      "passed": true,
+      "evidence": "Explicitly shows `\"is_tenant\": true` in the index creation and explains its purpose"
+    },
+    {
+      "text": "References the multitenancy documentation",
+      "passed": false,
+      "evidence": "No reference or link to multitenancy documentation"
+    },
+    {
+      "text": "Mentions that collection-per-tenant doesn't scale past a few hundred",
+      "passed": true,
+      "evidence": "States practical limit is \"a few hundred\" collections"
+    }
+  ],
+  "summary": {
+    "passed": 4,
+    "failed": 1,
+    "total": 5,
+    "pass_rate": 0.8
+  }
+}

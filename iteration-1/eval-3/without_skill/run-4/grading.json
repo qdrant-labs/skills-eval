@@ -1,0 +1,35 @@
+{
+  "expectations": [
+    {
+      "text": "Recommends shard rotation as the preferred approach",
+      "passed": false,
+      "evidence": "Recommends collection rotation with aliases, not shard rotation"
+    },
+    {
+      "text": "Explains why filter-and-delete causes performance degradation (tombstones)",
+      "passed": true,
+      "evidence": "Explains soft-deletes/tombstones cause segment fragmentation and vacuum/reindex overhead"
+    },
+    {
+      "text": "Mentions that deleting a shard key reclaims resources instantly",
+      "passed": false,
+      "evidence": "Does not mention shard key deletion reclaiming resources instantly"
+    },
+    {
+      "text": "Describes the shard rotation workflow (create shard key per period, delete oldest)",
+      "passed": false,
+      "evidence": "Describes collection rotation with aliases, not shard key rotation"
+    },
+    {
+      "text": "References the user-defined sharding documentation",
+      "passed": false,
+      "evidence": "References collections/aliases and optimizer docs, not user-defined sharding documentation"
+    }
+  ],
+  "summary": {
+    "passed": 1,
+    "failed": 4,
+    "total": 5,
+    "pass_rate": 0.2
+  }
+}

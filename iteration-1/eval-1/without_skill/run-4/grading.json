@@ -1,0 +1,35 @@
+{
+  "expectations": [
+    {
+      "text": "Mentions quantization as a way to reduce memory usage",
+      "passed": true,
+      "evidence": "Recommends scalar quantization to compress float32 to INT8, cutting vector memory by 4x"
+    },
+    {
+      "text": "Distinguishes between latency and throughput optimization",
+      "passed": true,
+      "evidence": "Distinguishes latency vs throughput in segment count discussion and notes \"more segments = lower latency but lower throughput\""
+    },
+    {
+      "text": "Recommends checking RAM utilization before adding nodes",
+      "passed": true,
+      "evidence": "Analyzes RAM utilization (179 GB vs 64 GB) and recommends fitting in RAM before adding nodes"
+    },
+    {
+      "text": "Suggests increasing segment count for lower latency",
+      "passed": true,
+      "evidence": "Recommends setting default_segment_number to 16 (matching CPU cores) for parallel segment search to lower latency"
+    },
+    {
+      "text": "Does not immediately jump to horizontal scaling",
+      "passed": true,
+      "evidence": "Explicitly says \"Don't go horizontal yet\" and recommends scalar quantization + vertical scaling first"
+    }
+  ],
+  "summary": {
+    "passed": 5,
+    "failed": 0,
+    "total": 5,
+    "pass_rate": 1.0
+  }
+}

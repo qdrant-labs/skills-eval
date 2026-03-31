@@ -1,0 +1,35 @@
+{
+  "expectations": [
+    {
+      "text": "Mentions quantization as a way to reduce memory usage",
+      "passed": true,
+      "evidence": "Scalar quantization is recommended as the \"biggest single win\" to reduce vector memory by ~4x"
+    },
+    {
+      "text": "Distinguishes between latency and throughput optimization",
+      "passed": false,
+      "evidence": "The response focuses on latency optimization but never explicitly distinguishes between latency and throughput as separate optimization goals"
+    },
+    {
+      "text": "Recommends checking RAM utilization before adding nodes",
+      "passed": true,
+      "evidence": "Recommends vertical scaling to 96-128 GB RAM and says \"Exhaust vertical + quantization first\" before adding nodes"
+    },
+    {
+      "text": "Suggests increasing segment count for lower latency",
+      "passed": true,
+      "evidence": "Recommends increasing segment count to match CPU cores for more parallelism per query"
+    },
+    {
+      "text": "Does not immediately jump to horizontal scaling",
+      "passed": true,
+      "evidence": "Horizontal scaling is listed as Step 4 \"If that's still not enough\" after exhausting vertical and quantization options"
+    }
+  ],
+  "summary": {
+    "passed": 4,
+    "failed": 1,
+    "total": 5,
+    "pass_rate": 0.8
+  }
+}

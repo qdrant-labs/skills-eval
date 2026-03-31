@@ -1,0 +1,35 @@
+{
+  "expectations": [
+    {
+      "text": "Mentions quantization as a way to reduce memory usage",
+      "passed": true,
+      "evidence": "Recommends scalar quantization (int8) to reduce vector footprint from ~143 GB to ~36 GB"
+    },
+    {
+      "text": "Distinguishes between latency and throughput optimization",
+      "passed": false,
+      "evidence": "Does not explicitly distinguish between latency and throughput optimization strategies"
+    },
+    {
+      "text": "Recommends checking RAM utilization before adding nodes",
+      "passed": true,
+      "evidence": "Analyzes RAM vs working set size and recommends scaling RAM to 128 GB before adding nodes"
+    },
+    {
+      "text": "Suggests increasing segment count for lower latency",
+      "passed": true,
+      "evidence": "Recommends setting default_segment_number to 16 to parallelize search across cores"
+    },
+    {
+      "text": "Does not immediately jump to horizontal scaling",
+      "passed": true,
+      "evidence": "Explicitly says \"Not yet\" to more nodes and recommends vertical scaling first"
+    }
+  ],
+  "summary": {
+    "passed": 4,
+    "failed": 1,
+    "total": 5,
+    "pass_rate": 0.8
+  }
+}

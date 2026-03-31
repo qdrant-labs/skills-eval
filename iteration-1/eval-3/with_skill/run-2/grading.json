@@ -1,0 +1,35 @@
+{
+  "expectations": [
+    {
+      "text": "Recommends shard rotation as the preferred approach",
+      "passed": true,
+      "evidence": "Recommends \"Switch to shard rotation\" as the approach, calling it \"the recommended approach\""
+    },
+    {
+      "text": "Explains why filter-and-delete causes performance degradation (tombstones)",
+      "passed": true,
+      "evidence": "Explains \"deleted points leave tombstones that degrade search until the optimizer compacts segments\""
+    },
+    {
+      "text": "Mentions that deleting a shard key reclaims resources instantly",
+      "passed": true,
+      "evidence": "States \"Dropping a shard key reclaims all resources instantly. No tombstones, no fragmentation, no optimizer overhead.\""
+    },
+    {
+      "text": "Describes the shard rotation workflow (create shard key per period, delete oldest)",
+      "passed": true,
+      "evidence": "Shows creating one shard key per month and dropping the oldest when a new month starts"
+    },
+    {
+      "text": "References the user-defined sharding documentation",
+      "passed": true,
+      "evidence": "Links to the distributed_deployment docs for user-defined sharding"
+    }
+  ],
+  "summary": {
+    "passed": 5,
+    "failed": 0,
+    "total": 5,
+    "pass_rate": 1.0
+  }
+}

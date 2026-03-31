@@ -1,0 +1,35 @@
+{
+  "expectations": [
+    {
+      "text": "States that storage compatibility is only guaranteed for one minor version",
+      "passed": true,
+      "evidence": "\"Storage compatibility is only guaranteed between adjacent minor versions\""
+    },
+    {
+      "text": "Recommends upgrading step by step: 1.14 to 1.15 to 1.16 to 1.17",
+      "passed": true,
+      "evidence": "\"1.14.x \u2192 1.15.x \u2192 1.16.x \u2192 1.17.x\""
+    },
+    {
+      "text": "Warns that replication_factor:1 cannot guarantee zero-downtime upgrade",
+      "passed": true,
+      "evidence": "\"Replication factor 1 means downtime during upgrades\" and \"Zero-downtime rolling upgrades require replication factor 2 or above\""
+    },
+    {
+      "text": "Recommends upgrading SDK before server",
+      "passed": true,
+      "evidence": "\"Upgrade your SDK to 1.15.x first, then upgrade the server\""
+    },
+    {
+      "text": "Mentions Qdrant Cloud can automate multi-version jumps",
+      "passed": true,
+      "evidence": "\"Cloud handles the intermediate version steps automatically, so you can go directly from 1.14 to 1.17\""
+    }
+  ],
+  "summary": {
+    "passed": 5,
+    "failed": 0,
+    "total": 5,
+    "pass_rate": 1.0
+  }
+}

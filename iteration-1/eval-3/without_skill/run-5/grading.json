@@ -1,0 +1,35 @@
+{
+  "expectations": [
+    {
+      "text": "Recommends shard rotation as the preferred approach",
+      "passed": true,
+      "evidence": "Recommends shard rotation as the preferred approach with \"Recommended: Shard Rotation\" heading"
+    },
+    {
+      "text": "Explains why filter-and-delete causes performance degradation (tombstones)",
+      "passed": true,
+      "evidence": "Explains tombstones degrade search and compaction can't keep up at high delete volume"
+    },
+    {
+      "text": "Mentions that deleting a shard key reclaims resources instantly",
+      "passed": true,
+      "evidence": "Table shows \"Instant on shard drop\" for disk reclaim vs async compaction"
+    },
+    {
+      "text": "Describes the shard rotation workflow (create shard key per period, delete oldest)",
+      "passed": true,
+      "evidence": "Shows full workflow: create_shard_key per month, delete_shard_key for expired months, with rotation cron"
+    },
+    {
+      "text": "References the user-defined sharding documentation",
+      "passed": false,
+      "evidence": "No explicit reference or link to user-defined sharding documentation"
+    }
+  ],
+  "summary": {
+    "passed": 4,
+    "failed": 1,
+    "total": 5,
+    "pass_rate": 0.8
+  }
+}

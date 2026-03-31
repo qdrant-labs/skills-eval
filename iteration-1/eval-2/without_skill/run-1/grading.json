@@ -1,0 +1,35 @@
+{
+  "expectations": [
+    {
+      "text": "Recommends against one collection per tenant",
+      "passed": true,
+      "evidence": "\"Your current one-collection-per-tenant approach is the classic anti-pattern\""
+    },
+    {
+      "text": "Suggests payload partitioning as the primary approach",
+      "passed": true,
+      "evidence": "\"Migrate to a single shared collection with payload-based tenant partitioning\""
+    },
+    {
+      "text": "Mentions is_tenant=true for the tenant index",
+      "passed": true,
+      "evidence": "\"is_tenant=True\" shown in create_payload_index call"
+    },
+    {
+      "text": "References the multitenancy documentation",
+      "passed": false,
+      "evidence": "No explicit reference or link to multitenancy documentation"
+    },
+    {
+      "text": "Mentions that collection-per-tenant doesn't scale past a few hundred",
+      "passed": true,
+      "evidence": "\"At 5,000 tenants you're well past the scaling limit\" implies doesn't scale past a few hundred"
+    }
+  ],
+  "summary": {
+    "passed": 4,
+    "failed": 1,
+    "total": 5,
+    "pass_rate": 0.8
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "eval_id": 3,
+  "eval_name": "eval-3",
+  "prompt": "we index social media posts for semantic search and only care about the last 3 months. right now we just delete old posts with a cron job but the cluster performance keeps degrading after deletes. any better approach?",
+  "assertions": [
+    "Recommends shard rotation as the preferred approach",
+    "Explains why filter-and-delete causes performance degradation (tombstones)",
+    "Mentions that deleting a shard key reclaims resources instantly",
+    "Describes the shard rotation workflow (create shard key per period, delete oldest)",
+    "References the user-defined sharding documentation"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "eval_id": 4,
+  "eval_name": "eval-4",
+  "prompt": "our qdrant cluster has 3 nodes with 2 shards and we want to add 2 more nodes for capacity. but after adding the nodes the data is still on the original nodes. how do we redistribute?",
+  "assertions": [
+    "Explains that adding nodes doesn't automatically redistribute data",
+    "Mentions the shard move API for redistribution",
+    "Recommends a shard count that's a multiple of node count",
+    "Warns that resharding is expensive and time-consuming",
+    "Mentions that resharding is only available in Qdrant Cloud"
+  ]
+}

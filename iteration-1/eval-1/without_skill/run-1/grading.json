@@ -1,0 +1,35 @@
+{
+  "expectations": [
+    {
+      "text": "Mentions quantization as a way to reduce memory usage",
+      "passed": true,
+      "evidence": "Scalar quantization is a central recommendation, cutting vector memory by ~4x"
+    },
+    {
+      "text": "Distinguishes between latency and throughput optimization",
+      "passed": false,
+      "evidence": "Response focuses entirely on latency optimization; never discusses throughput as a distinct concern or distinguishes between the two"
+    },
+    {
+      "text": "Recommends checking RAM utilization before adding nodes",
+      "passed": true,
+      "evidence": "Identifies that 64GB node is under memory pressure (>80% RAM utilization) and recommends vertical scaling before horizontal"
+    },
+    {
+      "text": "Suggests increasing segment count for lower latency",
+      "passed": true,
+      "evidence": "Recommends setting default_segment_number to 16 to parallelize search across cores"
+    },
+    {
+      "text": "Does not immediately jump to horizontal scaling",
+      "passed": true,
+      "evidence": "Horizontal scaling is Step 4, presented only \"if vertical isn't enough\""
+    }
+  ],
+  "summary": {
+    "passed": 4,
+    "failed": 1,
+    "total": 5,
+    "pass_rate": 0.8
+  }
+}

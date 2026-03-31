@@ -1,0 +1,12 @@
+{
+  "eval_id": 6,
+  "eval_name": "eval-6",
+  "prompt": "we need to handle about 500 QPS on our qdrant instance but currently maxing out at around 150. single node, 32gb ram, 8 cpu cores, 20M vectors at 384 dims. what should we tune?",
+  "assertions": [
+    "Recommends reducing segment count (default_segment_number: 2)",
+    "Suggests quantization with always_ram=true",
+    "Mentions batch search API to amortize overhead",
+    "Suggests limiting optimizer CPU budget to reserve cores for queries",
+    "Only recommends horizontal scaling (replicas) after tuning is exhausted"
+  ]
+}

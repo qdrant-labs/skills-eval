@@ -1,0 +1,12 @@
+{
+  "eval_id": 2,
+  "eval_name": "eval-2",
+  "prompt": "we're building a multi-tenant SaaS and currently have about 5000 tenants each with maybe 10k-100k vectors. we've been creating one collection per tenant but we're hitting limits. what's the right architecture?",
+  "assertions": [
+    "Recommends against one collection per tenant",
+    "Suggests payload partitioning as the primary approach",
+    "Mentions is_tenant=true for the tenant index",
+    "References the multitenancy documentation",
+    "Mentions that collection-per-tenant doesn't scale past a few hundred"
+  ]
+}
