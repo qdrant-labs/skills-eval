@@ -3,27 +3,27 @@
     {
       "text": "Recommends against one collection per tenant",
       "passed": true,
-      "evidence": "\"Stop creating one collection per tenant\" is the main recommendation"
+      "evidence": "\"800 collections is already past the practical limit\" and recommends moving away from collection-per-tenant"
     },
     {
       "text": "Suggests payload partitioning as the primary approach",
       "passed": true,
-      "evidence": "\"single shared collection with payload partitioning\" is the primary approach"
+      "evidence": "Primary recommendation is \"Single Collection + Payload Partitioning\" with tenant payload index"
     },
     {
       "text": "Mentions is_tenant=true for the tenant index",
       "passed": true,
-      "evidence": "Explicitly shows `\"is_tenant\": true` in the index creation example"
+      "evidence": "Explicitly mentions `\"is_tenant\": true` flag and explains its importance"
     },
     {
       "text": "References the multitenancy documentation",
       "passed": true,
-      "evidence": "Links to the Multitenancy documentation page"
+      "evidence": "Links to multitenancy documentation at the end"
     },
     {
       "text": "Mentions that collection-per-tenant doesn't scale past a few hundred",
       "passed": true,
-      "evidence": "\"One collection per tenant doesn't scale past a few hundred\""
+      "evidence": "\"800 collections is already past the practical limit\" implies doesn't scale past a few hundred"
     }
   ],
   "summary": {

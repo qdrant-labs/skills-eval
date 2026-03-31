@@ -3,33 +3,33 @@
     {
       "text": "Mentions quantization as a way to reduce memory usage",
       "passed": true,
-      "evidence": "Scalar quantization is recommended as the \"biggest single win\" to reduce vector memory by ~4x"
+      "evidence": "Mentions scalar quantization (INT8) and uses it in RAM calculations, showing it reduces per-vector memory from full float to 1 byte"
     },
     {
       "text": "Distinguishes between latency and throughput optimization",
-      "passed": false,
-      "evidence": "The response focuses on latency optimization but never explicitly distinguishes between latency and throughput as separate optimization goals"
+      "passed": true,
+      "evidence": "Distinguishes by framing the problem as a latency cliff (not throughput) and later noting horizontal scaling is for \"fault tolerance, tenant isolation\" vs vertical for the RAM/latency issue"
     },
     {
       "text": "Recommends checking RAM utilization before adding nodes",
       "passed": true,
-      "evidence": "Recommends vertical scaling to 96-128 GB RAM and says \"Exhaust vertical + quantization first\" before adding nodes"
+      "evidence": "Entire first section is about confirming RAM eviction before spending money on nodes"
     },
     {
       "text": "Suggests increasing segment count for lower latency",
       "passed": true,
-      "evidence": "Recommends increasing segment count to match CPU cores for more parallelism per query"
+      "evidence": "Recommends increasing default_segment_number to match CPU core count for latency optimization"
     },
     {
       "text": "Does not immediately jump to horizontal scaling",
       "passed": true,
-      "evidence": "Horizontal scaling is listed as Step 4 \"If that's still not enough\" after exhausting vertical and quantization options"
+      "evidence": "Explicitly recommends vertical scaling (128GB RAM) first and defers horizontal scaling to later conditions"
     }
   ],
   "summary": {
-    "passed": 4,
-    "failed": 1,
+    "passed": 5,
+    "failed": 0,
     "total": 5,
-    "pass_rate": 0.8
+    "pass_rate": 1.0
   }
 }

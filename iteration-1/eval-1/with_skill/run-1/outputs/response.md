@@ -1,72 +1,76 @@
-Your 200ms p99 is almost certainly caused by RAM pressure. Let me break down why and what to do.
+## Investigate before spending money
 
-## The Problem: RAM
+Your symptoms point to **RAM pressure causing OS page cache eviction**, which is the single most common cause of sudden latency cliffs in Qdrant. The skill docs are explicit: this is a performance cliff at ~80% RAM, not gradual degradation.
 
-Rough RAM estimate for your dataset:
-- `50M × 768 × 4 bytes × 1.5 (overhead)` ≈ **230 GB**
-- You have **64 GB**. That's ~28% of what you need.
+### 1. Confirm RAM is the bottleneck
 
-You're way past the 80% threshold where performance falls off a cliff. The OS is constantly evicting pages from cache, causing disk reads on every query. This isn't gradual degradation, it's a performance cliff.
+Check actual memory usage on the node:
 
-## Step 1: Enable Quantization (do this first, biggest bang)
+```bash
+# RSS of qdrant process
+ps aux | grep qdrant
 
-Scalar quantization cuts vector memory by 4x, bringing your estimate from ~230 GB down to ~60-70 GB, which fits in 64 GB.
+# OS cache pressure
+cat /proc/meminfo | grep -E 'MemAvailable|Cached|Buffers'
 
-```http
-PUT /collections/{name}
-{
-  "vectors": {
-    "on_disk": true
-  },
-  "quantization_config": {
-    "scalar": {
-      "type": "int8",
-      "quantile": 0.99,
-      "always_ram": true
-    }
-  }
-}
+# Are you swapping?
+vmstat 1 5
 ```
 
-With `always_ram: true`, quantized vectors stay in RAM for search while full vectors live on disk. This alone may solve your problem without adding nodes. [Quantization docs](https://search.qdrant.tech/md/documentation/manage-data/quantization/)
+**Back-of-envelope math:** 50M vectors with scalar quantization (assuming 768 dims):
+`50M × 768 × 1 byte × 1.5 overhead ≈ 57.6 GB`
 
-## Step 2: Tune for Latency
+Add HNSW index (~20-30% of vector data), payload indexes, and WAL. On a 64GB node you are almost certainly past the 80% threshold. That explains the cliff exactly.
 
-Increase segment count to parallelize search across CPU cores:
+If your dimensions are 1536, you're way past what fits.
 
-```http
-PUT /collections/{name}
-{
-  "optimizers_config": {
-    "default_segment_number": 16
-  }
-}
+### 2. Check if `tenant_id` has a proper payload index
+
+This is the free win to check first. Without an explicit index, filtered searches do brute-force filtering:
+
+```bash
+# Check collection info for indexed fields
+curl -s localhost:6333/collections/YOUR_COLLECTION | jq '.result.payload_schema'
 ```
 
-At query time, reduce `hnsw_ef` to trade a small amount of recall for speed:
+If `tenant_id` is not listed with `"points": N` and an index type, create one:
 
 ```json
+PUT /collections/{name}/index
 {
-  "params": {
-    "hnsw_ef": 64
-  }
+  "field_name": "tenant_id",
+  "field_schema": "keyword"
 }
 ```
 
-Start at 64, test recall, increase if needed. [Search params](https://search.qdrant.tech/md/documentation/operations/optimize/?s=fine-tuning-search-parameters)
+Missing payload index + 50M vectors = massive latency on every filtered query. This alone could explain the jump. [On-disk payload index docs](https://search.qdrant.tech/md/documentation/manage-data/indexing/?s=on-disk-payload-index)
 
-## Step 3: Decide on Scaling
+### 3. Check optimizer status
 
-**If quantization gets you under 50ms on the single node:** you're done. Monitor RAM usage and keep it under 80%.
+```bash
+curl -s localhost:6333/collections/YOUR_COLLECTION | jq '.result.optimizer_status'
+```
 
-**If you still need more:** scale vertically first. A 128 GB node with quantization gives you plenty of headroom and avoids distributed system complexity.
+If optimizers are running (merging segments, rebuilding indexes), they compete for CPU and RAM. If status shows `"ok": false` or pending optimizations, that's contributing to your spikes. You can set `optimizer_cpu_budget` to limit background optimizer CPU usage during peak hours.
 
-**If you need fault tolerance too:** go horizontal with 3 nodes, 6 shards, `replication_factor: 2`. But don't jump here before trying the above. [Horizontal scaling](https://search.qdrant.tech/md/documentation/operations/distributed_deployment/?s=resharding)
+### 4. Check segment count
 
-## What NOT to Do
+```bash
+curl -s localhost:6333/collections/YOUR_COLLECTION | jq '.result.segments_count'
+```
 
-- Don't add nodes before trying quantization. You'd be distributing the same problem across more machines.
-- Don't run at current RAM levels hoping it'll stabilize. Cache eviction degradation can persist for days.
-- Don't use NVMe-less or network-attached storage if vectors are on disk. Local NVMe is critical.
+If you have very few large segments (1-3), each segment search takes longer, hurting p99. For latency-sensitive workloads, increase `default_segment_number` to match CPU core count (e.g., 16). [Minimizing latency docs](https://search.qdrant.tech/md/documentation/operations/optimize/?s=minimizing-latency)
 
-**TL;DR:** Enable scalar quantization with `always_ram: true`, bump segments to 16, tune `hnsw_ef` down. That should get you well under 50ms on your existing node. If not, go to 128 GB RAM before adding nodes.
+---
+
+## The actual decision
+
+**After investigating the above:**
+
+- **If RAM is the issue (most likely):** upgrade to 128GB first. Vertical scaling is simpler, reversible, and avoids distributed system complexity. A single node handles ~100M vectors with proper quantization and enough RAM. You have headroom to ~2x your current data. [Vertical scaling guidance](https://search.qdrant.tech/md/documentation/operations/optimize/)
+
+- **If you go horizontal (3 nodes, not 2+1):** you need minimum 3 nodes for consensus and fault tolerance. Use `shard_number: 6`, `replication_factor: 2`. But this adds permanent operational complexity. Don't do it just for 50M vectors.
+
+- **If the payload index is missing:** fix that first. It's free and could solve the problem entirely without any scaling.
+
+**My recommendation:** check the payload index first (5 minutes), then check RAM (5 minutes). If the index exists and RAM is >80%, upgrade to 128GB. Don't go horizontal until you're past what a single large node can handle.

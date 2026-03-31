@@ -3,33 +3,33 @@
     {
       "text": "Recommends against one collection per tenant",
       "passed": true,
-      "evidence": "Opens with \"Stop creating one collection per tenant\" and recommends shared collection"
+      "evidence": "Explicitly recommends against collection-per-tenant, stating fixed overhead per collection dominates memory at 800+"
     },
     {
       "text": "Suggests payload partitioning as the primary approach",
       "passed": true,
-      "evidence": "Primary approach is shared collection with tenant_id payload field and payload index"
+      "evidence": "Primary recommendation is payload-indexed tenant isolation with a tenant_id keyword index"
     },
     {
       "text": "Mentions is_tenant=true for the tenant index",
-      "passed": true,
-      "evidence": "Shows `is_tenant=True` in create_payload_index call and references it multiple times"
+      "passed": false,
+      "evidence": "Uses PayloadSchemaType.KEYWORD but never mentions is_tenant=true parameter"
     },
     {
       "text": "References the multitenancy documentation",
       "passed": false,
-      "evidence": "No explicit reference or link to multitenancy documentation"
+      "evidence": "No reference to Qdrant's multitenancy documentation"
     },
     {
       "text": "Mentions that collection-per-tenant doesn't scale past a few hundred",
       "passed": true,
-      "evidence": "States \"Collection-per-tenant doesn't scale past a few hundred tenants\""
+      "evidence": "States \"At 800+ collections, the fixed overhead per collection dominates memory\" and \"kills you at 800+\""
     }
   ],
   "summary": {
-    "passed": 4,
-    "failed": 1,
+    "passed": 3,
+    "failed": 2,
     "total": 5,
-    "pass_rate": 0.8
+    "pass_rate": 0.6
   }
 }

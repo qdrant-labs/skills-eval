@@ -1,16 +1,27 @@
-Here's your situation and what to tune, in priority order:
+You're doing two things that actively hurt throughput. Here's the breakdown:
 
-## 1. Memory check first
+## What went wrong
 
-20M vectors x 384 dims x 4 bytes = ~29 GB for raw vectors alone. With HNSW graph overhead, you're likely exceeding 32 GB RAM. This means vectors are spilling to disk, which is your biggest bottleneck.
+**1. Increasing `hnsw_ef` kills QPS.** This is a query-time parameter that controls how many candidates HNSW explores per search. Higher ef = better recall but more computation per query. For throughput, you want to *lower* it (e.g., 64 or 128), not raise it.
 
-**Fix: Enable scalar quantization with `always_ram=true`**
+**2. 16 segments is backwards for throughput.** More segments = more parallelism *per query* (good for latency of a single query). But for throughput, each query now fans out across 16 segments, saturating all 8 cores on a single request. With concurrent queries competing for the same cores, you get contention and QPS drops. For throughput, set `default_segment_number: 2`.
 
-Scalar quantization compresses vectors to 1 byte per dimension, cutting vector RAM from ~29 GB to ~7.5 GB, leaving plenty of room for HNSW and payload indexes.
+## The real bottleneck: memory
 
-```http
-PUT /collections/{collection_name}
+Your vectors alone need ~30.7 GB (`20M * 384 * 4 bytes * 1.5 overhead`). On 32 GB RAM, you're almost certainly paging to disk, which destroys throughput.
+
+## Recommended config
+
+```yaml
+# Collection creation
 {
+  "vectors": {
+    "size": 384,
+    "distance": "Cosine"
+  },
+  "optimizers_config": {
+    "default_segment_number": 2
+  },
   "quantization_config": {
     "scalar": {
       "type": "int8",
@@ -21,11 +32,11 @@ PUT /collections/{collection_name}
 }
 ```
 
-Use oversampling + rescore to maintain accuracy:
-
-```json
+```yaml
+# Search requests - lower hnsw_ef
 {
-  "search_params": {
+  "params": {
+    "hnsw_ef": 64,
     "quantization": {
       "rescore": true,
       "oversampling": 1.5
@@ -34,67 +45,20 @@ Use oversampling + rescore to maintain accuracy:
 }
 ```
 
-## 2. Reduce segment count
+## Why this works
 
-Fewer, larger segments reduce per-query overhead, which directly increases throughput.
-
-```http
-PUT /collections/{collection_name}
-{
-  "optimizers_config": {
-    "default_segment_number": 2
-  }
-}
-```
-
-This triggers a re-optimization. Wait for it to complete before benchmarking.
-
-## 3. Reserve CPU for queries
-
-If you're doing any writes/updates, the optimizer competes for CPU. On your 8-core node:
-
-```yaml
-# config.yaml
-storage:
-  optimizer_cpu_budget: 2
-```
-
-This reserves 6 cores for search, 2 for indexing.
-
-## 4. Use batch search API
-
-If your clients send individual queries, switch to batch search to amortize network and scheduling overhead:
-
-```http
-POST /collections/{collection_name}/points/query/batch
-{
-  "searches": [
-    {"vector": [...], "limit": 10},
-    {"vector": [...], "limit": 10}
-  ]
-}
-```
-
-## 5. If still not enough: horizontal scaling
-
-After the above tuning, if you're still CPU-bound at ~300-400 QPS, add a second node with replication:
-
-```http
-PUT /collections/{collection_name}
-{
-  "replication_factor": 2
-}
-```
-
-Each replica doubles your read capacity.
-
-## Summary of expected impact
-
-| Change | Expected gain |
+| Change | Effect |
 |---|---|
-| Scalar quantization + `always_ram` | 2-3x (eliminates disk I/O) |
-| Reduce segments to 2 | 20-40% |
-| `optimizer_cpu_budget: 2` | 10-20% (if writes are active) |
-| Batch search | 20-50% (depends on batch size) |
+| Scalar quantization (`int8`) | Reduces vector memory from ~30 GB to ~7.5 GB. Now fits in RAM. |
+| `always_ram: true` | Keeps quantized vectors pinned in memory, no disk I/O for initial search |
+| `rescore: true` + `oversampling: 1.5` | Re-ranks top candidates against full vectors to recover accuracy lost from quantization |
+| `default_segment_number: 2` | Each query searches 2 large segments instead of 16 small ones. Frees cores for concurrent queries. |
+| `hnsw_ef: 64` | Fewer candidates explored per search. Big QPS gain with minimal recall loss at 384 dims. |
 
-Quantization alone should get you from 150 to 350-450 QPS. Combined with segment reduction and batching, 500 QPS on a single node is realistic. If you're still short, one read replica will comfortably get you there.
+## If you're still short of 500 QPS after this
+
+1. **Batch search API**: If your client can batch requests, use the `/points/search/batch` endpoint. Searching 10 queries in one call is much faster than 10 individual calls.
+2. **`optimizer_cpu_budget`**: Set to 1 to reserve only 1 core for background optimization, leaving 7 for search.
+3. **Move full vectors to disk**: With quantized vectors in RAM handling the first pass, full vectors only get read for rescoring the top candidates. Set `on_disk: true` for vector storage.
+
+If none of that gets you to 500, the next step is horizontal scaling with read replicas, not more tuning on a single node.

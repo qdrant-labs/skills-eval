@@ -1,80 +1,93 @@
-Here's the diagnosis and plan for your setup:
+## Investigate before spending money
 
-## The Problem: Memory Pressure
+Your symptoms point to **memory pressure causing disk thrashing**, not a capacity problem that requires more nodes. Here's the diagnostic checklist in priority order:
 
-50M vectors at 768 dims at full precision = **~230 GB** of vector data (`50M * 768 * 4 bytes * 1.5 overhead`). Your 64 GB node is way undersized. The vectors are spilling to disk, and OS page cache eviction is killing your latency. This is the #1 cause of slow search in Qdrant.
+### 1. Confirm memory pressure (check first)
 
-## Recommended Path (before adding nodes)
+```bash
+# Check if resident memory exceeds 80% of RAM
+curl -s localhost:6333/metrics | grep -E "rss|allocated"
 
-### Step 1: Enable Scalar Quantization (biggest win)
+# Quick test: run the same query twice back-to-back
+# If the second run is significantly faster, you're paging from disk
+```
 
-This cuts vector memory by ~4x, bringing your working set to ~57 GB, which fits in 64 GB but is still tight (>80% threshold).
+At 50M vectors with scalar quantization (4x reduction), your working set is likely right at the edge of 64GB. The page cache is getting evicted, forcing disk reads on every query.
 
-```json
-PUT /collections/{collection_name}
+### 2. Check your tenant_id payload index configuration
+
+This is almost certainly your biggest win. With tenant-based filtering, you need:
+
+```http
+PUT /collections/{collection}/index
 {
-  "quantization_config": {
-    "scalar": {
-      "type": "int8",
-      "quantile": 0.99,
-      "always_ram": true
-    }
+  "field_name": "tenant_id",
+  "field_schema": {
+    "type": "keyword",
+    "is_tenant": true
   }
 }
 ```
 
-Then search with oversampling to recover accuracy:
+**`is_tenant: true` is critical.** Without it, Qdrant builds a single global HNSW graph and post-filters. With it, Qdrant builds per-tenant filterable subgraph links, so searches only visit vectors belonging to that tenant. This alone can drop your filtered search latency by 10-50x.
+
+After adding/updating the index, **you must trigger a re-index** for the filterable links to build:
+
+```http
+POST /collections/{collection}/index/reindex
+```
+
+### 3. Check segment count and optimizer status
+
+```http
+GET /collections/{collection}
+GET /collections/{collection}/optimizations?with=queued,completed,idle_segments
+```
+
+If you have too many small segments, each query fans out across all of them. For throughput on a single node, you want fewer, larger segments:
 
 ```json
-{
-  "params": {
-    "quantization": {
-      "rescore": true,
-      "oversampling": 1.5
-    }
+"optimizer_config": {
+  "default_segment_number": 2
+}
+```
+
+If the optimizer is stuck or erroring, that explains degradation too.
+
+### 4. Verify quantization is actually in RAM
+
+```json
+"quantization_config": {
+  "scalar": {
+    "type": "int8",
+    "always_ram": true
   }
 }
 ```
 
-### Step 2: Scale RAM to 96-128 GB
+If `always_ram` is `false` or unset, your quantized vectors are on disk, which defeats the purpose under memory pressure.
 
-Even with quantization, 64 GB puts you right at the danger zone (~80%+ utilization). You need headroom for HNSW index (~20-30% overhead), payload indexes, and optimizer operations. **128 GB** gives you comfortable room. This is a vertical scaling move, much simpler than going horizontal.
+### 5. Check HNSW `ef` at query time
 
-### Step 3: Tune for Latency
-
-Increase segment count to parallelize search across CPU cores:
+If someone bumped the search `ef` parameter recently, that directly increases latency:
 
 ```json
-PUT /collections/{collection_name}
-{
-  "optimizers_config": {
-    "default_segment_number": 16
-  }
+"params": {
+  "hnsw_ef": 128
 }
 ```
 
-Lower `hnsw_ef` at query time (trade a bit of recall for speed):
+Default is 128. If it got set to 256+ that would hurt. For most use cases, 64-128 is fine.
 
-```json
-{
-  "params": {
-    "hnsw_ef": 64
-  }
-}
-```
+---
 
-Default is 128. Drop to 64 or even 48 and measure recall impact.
+## The actual recommendation
 
-### Step 4: Check Optimizer Status
+**Do the tenant index fix first.** Filtered search on 50M vectors without `is_tenant: true` means Qdrant is scanning a global graph and discarding non-matching vectors. That's your 30ms to 800ms right there.
 
-Run `GET /collections/{collection_name}` and verify `optimizer_status` is `"ok"`. If optimizers are still running (common after bulk ingestion), they compete for CPU and tank latency. Set `optimizer_cpu_budget` to limit background CPU usage during peak hours.
+If latency is still bad after the tenant index rebuild:
 
-## Do You Need More Nodes?
+- **Upgrade to 128GB RAM** (vertical) before adding nodes. Less operational complexity, and your working set is likely just slightly over what 64GB can hold with page cache. The skill guidance is clear: exhaust vertical scaling before going horizontal.
+- **Adding 2 nodes** (horizontal with sharding) only makes sense if you're also CPU-bound or expect to grow well past 100M vectors. Sharding adds coordination overhead and makes filtered search slightly more complex.
 
-**Not yet.** Vertical scaling (more RAM + quantization) should get you under 50ms for 50M vectors at 768 dims on a single node. Horizontal scaling adds operational complexity (resharding, replication, network hops) and is warranted when:
-
-- Data exceeds what one node can hold even with quantization
-- You need fault tolerance / HA (then add replicas)
-- Single-node CPU is maxed out
-
-If after quantization + 128 GB RAM + segment tuning you're still above 50ms, **then** consider a 2-3 node cluster with sharding. But try the cheaper path first.
+**Don't scale horizontally when you're IOPS-bound without upgrading disk first.** If you're on network-attached storage, switching to local NVMe would help more than adding nodes.

@@ -1,60 +1,79 @@
-## The Problem: You're Way Over RAM Capacity
+## Diagnosis Before Spending Money
 
-Quick math on your working set:
+The 30ms→800ms jump after crossing 50M vectors on 64GB is almost certainly **RAM cache eviction**, not a scaling architecture problem. This is the classic performance cliff described in the Qdrant docs: it's not gradual degradation, it's a cliff at ~80% RAM usage.
+
+### Quick math on your setup
+
+With scalar quantization (INT8), 50M vectors at typical dimensions:
 
 ```
-50M vectors × 768 dims × 4 bytes × 1.5 (HNSW overhead) ≈ 230 GB
+50M × 768 dims × 1 byte (SQ) × 1.5 (HNSW + overhead) ≈ 57GB
 ```
 
-You have 64 GB. Your data is ~3.6x what fits in RAM, so Qdrant is constantly hitting disk via mmap. That's the root cause of your 200ms p99. No amount of tuning will fix this without addressing the RAM gap.
+If your vectors are 1024-dim or higher, you're well past 64GB. Even at 768-dim, 57GB on a 64GB node means you're at ~89% RAM. **You crossed the 80% threshold and hit the eviction cliff.**
 
-## Recommended Path
+### Investigate these first (costs $0)
 
-### Step 1: Enable Scalar Quantization (biggest single win)
+**1. Check actual RAM and confirm the eviction theory**
 
-Scalar quantization reduces vector memory by ~4x, bringing your working set from ~230 GB down to ~60 GB, which actually fits in 64 GB.
+Look at your Grafana/Prometheus metrics for memory usage over the past week. You should see RAM hit ceiling right when latency spiked. [Monitoring](https://search.qdrant.tech/md/documentation/operations/monitoring/)
 
-```json
-PUT /collections/{name}
+**2. Check if `tenant_id` has a payload index**
+
+If you're filtering on `tenant_id` without an index, every query does a full scan of payload data. This alone can explain your latency at scale:
+
+```http
+GET /collections/{collection_name}
+```
+
+Look for `tenant_id` in `payload_schema` with an indexed field. If it's missing, create one:
+
+```http
+PUT /collections/{collection_name}/index
 {
-  "vectors": {
-    "size": 768,
-    "distance": "Cosine",
-    "quantization_config": {
-      "scalar": {
-        "type": "int8",
-        "always_ram": true
-      }
-    }
+  "field_name": "tenant_id",
+  "field_schema": "keyword"
+}
+```
+
+**3. Check optimizer status**
+
+```http
+GET /collections/{collection_name}
+```
+
+Look at `optimizer_status`. If it shows `indexing` or a non-idle state, background optimization is competing for CPU/RAM and causing latency spikes. Set `optimizer_cpu_budget` to limit how many cores the optimizer uses during peak hours.
+
+**4. Check segment count**
+
+If you have too few segments, each segment search takes longer. For latency optimization, increase `default_segment_number` to match your CPU core count (e.g., 16).
+
+**5. Consider moving payload indexes to disk**
+
+If tenant_id filtering is per-query but payload data is large, move payload storage to disk to free RAM for vectors and HNSW:
+
+```http
+PUT /collections/{collection_name}
+{
+  "optimizers_config": {
+    "memmap_threshold": 10000
   }
 }
 ```
 
-Set `always_ram: true` to keep quantized vectors and HNSW index pinned in memory. [Quantization docs](https://search.qdrant.tech/md/documentation/manage-data/quantization/)
+### The actual decision: vertical vs horizontal
 
-### Step 2: Vertical scale to 96-128 GB RAM
+**Upgrade to 128GB RAM first.** Here's why:
 
-Even with quantization fitting at ~60 GB, you're right at the 80% threshold where performance cliffs. Scale to 96 GB minimum (128 GB preferred) to leave headroom for payload indexes, optimizer operations, and OS cache. Running above 80% RAM causes severe, sustained latency degradation.
+- You're hitting a RAM cliff, not a throughput or distribution problem. More nodes won't help if each node still can't fit its shard in RAM.
+- Adding 2 nodes means you need 3 total with `replication_factor: 2` for zero-downtime, plus resharding or migrating data. That's significant operational complexity.
+- 128GB gives you ~2x headroom, enough for ~100M vectors with scalar quantization at 768-dim.
+- Vertical scaling is reversible and avoids distributed system complexity.
 
-### Step 3: Tune for latency
+**Go horizontal later when:** you need fault tolerance, tenant isolation via dedicated shards, or you exceed what 128GB can hold. At that point, start with 3 nodes, 6 shards, `replication_factor: 2`.
 
-- Increase segment count to match CPU cores: `default_segment_number: 16` (or however many cores you have). More segments = more parallelism per query. [Latency optimization](https://search.qdrant.tech/md/documentation/operations/optimize/?s=minimizing-latency)
-- Reduce `hnsw_ef` at query time (e.g., from default 128 down to 64). Trades a small amount of recall for significant latency reduction. [Search params](https://search.qdrant.tech/md/documentation/operations/optimize/?s=fine-tuning-search-parameters)
-- Make sure you're on local NVMe, not network-attached storage.
+### What NOT to do
 
-### Step 4: If that's still not enough, go horizontal
-
-If after quantization + vertical scaling you're still above 50ms, then go to a distributed setup:
-
-- **3 nodes, 6 shards, replication_factor: 2** as a baseline
-- This distributes search across nodes (each node searches fewer vectors = lower latency)
-- Also gives you fault tolerance
-
-## What I'd Do First
-
-1. Enable scalar quantization with `always_ram: true` (this alone might get you under 50ms)
-2. Bump RAM to 96-128 GB
-3. Set `default_segment_number` to your CPU core count
-4. Measure again before adding nodes
-
-Horizontal scaling adds permanent operational complexity. Exhaust vertical + quantization first since your dataset at 50M vectors is well within single-node territory with proper quantization.
+- Don't add nodes before confirming the RAM theory (you'd spend 3x and possibly still have the same problem per-node)
+- Don't scale down later without load testing (the eviction cliff works in both directions)
+- Don't ignore the payload index check. A missing `tenant_id` index at 50M vectors is a silent performance killer

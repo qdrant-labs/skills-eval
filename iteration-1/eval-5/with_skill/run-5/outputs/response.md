@@ -1,43 +1,55 @@
-## Upgrade Path: Qdrant 1.14 → 1.17
+No, that plan has two critical problems that could cause data loss and downtime. Let me break it down.
 
-### Two problems to address
+## Problem 1: You cannot skip minor versions
 
-**1. You must upgrade one minor version at a time.**
-Storage compatibility is only guaranteed between adjacent minor versions. Your path is:
+Storage compatibility is only guaranteed for **one minor version at a time**. Going from 1.14 directly to 1.17 risks data corruption or failed startup.
+
+You must upgrade step by step:
 
 ```
 1.14.x → 1.15.x → 1.16.x → 1.17.x
 ```
 
-Skipping versions risks data corruption. (Qdrant Cloud automates this, but self-hosted does not.)
+Each step requires the cluster to be fully healthy before moving to the next version.
 
-**2. Replication factor 1 means you cannot do a zero-downtime rolling upgrade.**
-Rolling upgrades require replication factor 2 or higher so that other nodes can serve requests while one node restarts. With replication factor 1, each shard exists on only one node, so upgrading that node causes a brief outage for those shards.
+## Problem 2: replication_factor 1 means downtime during rolling restart
 
-More on replication: [Replication factor](https://search.qdrant.tech/md/documentation/operations/distributed_deployment/?s=replication-factor)
+Zero-downtime rolling upgrades require **replication_factor 2 or higher**. With replication_factor 1, each shard exists on only one node. When that node restarts, those shards are unavailable.
 
-### Recommended approach
+With a 99.9% uptime SLA, this is a risk you cannot take.
 
-**Before starting:**
-- Back up your data (snapshots of all collections)
-- Increase replication factor to 2 if downtime is unacceptable. This lets you do rolling upgrades for each step
+## Recommended plan
 
-**If you can tolerate brief downtime per step (replication factor stays at 1):**
+### Step 1: Increase replication factor before upgrading
+
+```http
+PATCH /collections/{collection_name}
+{
+    "replication_factor": 2
+}
+```
+
+Do this for every collection. Wait for all shards to reach `Active` state on both nodes before proceeding. More on replication: [Replication factor docs](https://search.qdrant.tech/md/documentation/operations/distributed_deployment/?s=replication-factor)
+
+### Step 2: Upgrade one minor version at a time, rolling restart
 
 For each version hop (1.14→1.15, 1.15→1.16, 1.16→1.17):
 
-1. Upgrade your SDK to the target minor version first
-2. Upgrade Qdrant server on node 1, wait for it to rejoin and sync
-3. Upgrade Qdrant server on node 2
-4. Verify cluster health and data integrity before proceeding to the next hop
+1. **Upgrade your SDK first** to the target minor version
+2. Roll node A to the new image tag, wait for it to rejoin and all shards to sync
+3. Roll node B to the new image tag, wait for healthy state
+4. Verify cluster health before starting the next hop
 
-**If you need zero downtime:**
+### Step 3: (Optional) Scale replication factor back down
 
-1. First, increase replication factor to 2 on all collections while still on 1.14
-2. Wait for all shards to fully replicate
-3. Then perform rolling upgrades (one node at a time) for each version hop: 1.14→1.15→1.16→1.17
-4. After reaching 1.17, you can optionally reduce replication factor back to 1
+Once on 1.17 and stable, you can drop replication_factor back to 1 if storage cost is a concern. But for a 99.9% SLA, keeping it at 2 is strongly recommended anyway.
 
-### For Qdrant Cloud users
+## Summary
 
-If you're on Qdrant Cloud, you can use the [qcloud CLI](https://github.com/qdrant/qcloud-cli) to manage the upgrade. Cloud handles the intermediate version steps automatically, so you could go directly from 1.14 to 1.17.
+| Your team's plan | Reality |
+|---|---|
+| Jump 1.14 → 1.17 | Storage compat only guaranteed ±1 minor version |
+| Rolling restart with RF=1 | Zero-downtime rolling upgrade requires RF ≥ 2 |
+| "Backward compatible" | Only between adjacent minor versions |
+
+Budget the weekend for 3 sequential upgrades with replication enabled. Do not shortcut this.

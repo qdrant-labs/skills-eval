@@ -3,7 +3,7 @@
     {
       "text": "States that storage compatibility is only guaranteed for one minor version",
       "passed": true,
-      "evidence": "\"Storage compatibility is only guaranteed between adjacent minor versions\""
+      "evidence": "\"Storage compatibility is only guaranteed for one minor version at a time\""
     },
     {
       "text": "Recommends upgrading step by step: 1.14 to 1.15 to 1.16 to 1.17",
@@ -13,17 +13,17 @@
     {
       "text": "Warns that replication_factor:1 cannot guarantee zero-downtime upgrade",
       "passed": true,
-      "evidence": "\"Replication factor 1 means you cannot do zero-downtime rolling upgrades\""
+      "evidence": "\"With replication_factor 1, each shard exists on only one node. When that node restarts during the upgrade, those shards are unavailable.\""
     },
     {
       "text": "Recommends upgrading SDK before server",
       "passed": true,
-      "evidence": "\"Upgrade your SDK to 1.15.x first, then upgrade the server to 1.15.x\""
+      "evidence": "\"SDK should be upgraded before the server\" and \"Upgrade the SDK to match the target minor version\" before rolling restart"
     },
     {
       "text": "Mentions Qdrant Cloud can automate multi-version jumps",
       "passed": true,
-      "evidence": "\"Qdrant Cloud automates this\" and mentions qcloud CLI handling intermediate steps automatically"
+      "evidence": "\"Qdrant Cloud automates the step-by-step migration, so you can go directly from 1.14 to 1.17\""
     }
   ],
   "summary": {

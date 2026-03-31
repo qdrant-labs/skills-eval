@@ -1,86 +1,90 @@
-After adding nodes to a Qdrant cluster, shards don't automatically redistribute. You need to manually move or replicate shards to the new nodes.
+Qdrant does **not** automatically rebalance shards when you add nodes. Shard placement is fixed at collection creation time. You need to manually move or replicate shards to the new nodes.
 
-## Redistribute shards to new nodes
+## Current problem
 
-Use the **replicate + move** approach via the cluster API:
+With 2 shards on a 3-node cluster (now 5 nodes), nodes 4 and 5 have nothing to do. Even if you move shards around, 2 shards across 5 nodes means 3 nodes sit idle. You almost certainly want more shards.
 
-### 1. Check current shard distribution
+## Recommended fix: recreate with more shards
 
-```bash
-GET /collections/{collection_name}/cluster
-```
+You can't increase shard count on an existing collection. You need to create a new collection with more shards and migrate data.
 
-This shows which shards live on which peer IDs. Note the `peer_id` values for your new nodes.
-
-### 2. Move shards to new nodes
-
-Use the `move_shard` operation to transfer a shard from an existing node to a new one:
-
-```bash
-POST /collections/{collection_name}/cluster
+```http
+PUT /collections/your_collection
 {
-  "move_shard": {
-    "shard_id": 0,
-    "from_peer_id": 101,
-    "to_peer_id": 104
-  }
+  "vectors": { ... },
+  "shard_number": 5,
+  "replication_factor": 2,
+  "on_disk_payload": true
 }
 ```
 
-Repeat for each shard you want to redistribute. With 2 shards across 5 nodes, a reasonable layout might be:
+**Why 5 shards:** one per node gives even distribution. With `replication_factor: 2`, each shard has one replica, so every node holds ~2 shard copies total. This gives you both distribution and fault tolerance.
 
-| Shard | Primary | Replicas |
-|-------|---------|----------|
-| 0     | Node 1  | Node 4   |
-| 1     | Node 2  | Node 5   |
+If the collection is large and you want more parallelism per query, `shard_number: 10` (2 per node) is also reasonable, but start with 5.
 
-Node 3 can hold replicas of both shards for redundancy.
+## If you can't recreate: manual shard moves
 
-### 3. If you want replicas (recommended), use `replicate_shard` first
+Move existing shards to spread them across nodes using the replicate + move API:
 
-```bash
-POST /collections/{collection_name}/cluster
+```http
+POST /collections/your_collection/cluster
 {
   "replicate_shard": {
     "shard_id": 0,
-    "from_peer_id": 101,
-    "to_peer_id": 104
+    "from_peer_id": 1,
+    "to_peer_id": 4
   }
 }
 ```
 
-This copies the shard without removing it from the source. After replication completes, you can optionally drop the original replica if you want to free up space on the old node:
+Then promote the replica and remove the original:
 
-```bash
-POST /collections/{collection_name}/cluster
+```http
+POST /collections/your_collection/cluster
 {
-  "drop_replica": {
-    "shard_id": 0,
-    "peer_id": 101
+  "move_shard": {
+    "shard_id": 1,
+    "from_peer_id": 2,
+    "to_peer_id": 5
   }
 }
 ```
 
-### 4. Consider resharding for better distribution
+But with only 2 shards across 5 nodes, this still leaves 3 nodes underutilized. Manual moves are a band-aid here.
 
-With only 2 shards across 5 nodes, you can't fully utilize all nodes. Consider resharding to increase shard count:
+## Migration strategy (zero downtime)
 
-```bash
-POST /collections/{collection_name}/cluster
-{
-  "start_resharding": {
-    "direction": "up",
-    "peer_id": 104,
-    "shard_key": null
-  }
-}
+1. Create the new collection with 5 shards on the same cluster
+2. Use the [scroll API](https://qdrant.tech/documentation/concepts/points/#scroll-points) to read all points from the old collection
+3. Batch upsert into the new collection (use batches of 100-500 points)
+4. Switch your application to the new collection name
+5. Delete the old collection
+
+```python
+from qdrant_client import QdrantClient
+
+client = QdrantClient(host="your-host", port=6333)
+
+offset = None
+while True:
+    result = client.scroll(
+        collection_name="old_collection",
+        limit=500,
+        offset=offset,
+        with_payload=True,
+        with_vectors=True,
+    )
+    points, offset = result
+    if not points:
+        break
+    client.upsert(
+        collection_name="new_collection",
+        points=points,
+    )
+    if offset is None:
+        break
 ```
 
-This creates a new shard on the target node. Repeat for the other new node. Going from 2 to 4-5 shards gives you better parallelism across all nodes.
+## Key takeaway
 
-### Key points
-
-- Shard transfers happen in the background and stream data from source to target
-- Monitor transfer progress via `GET /collections/{collection_name}/cluster` (look for `transfers` array)
-- Only one transfer per shard at a time
-- Transfers are safe: the source shard stays active until the transfer completes, so reads are unaffected during redistribution
+General rule for shard count: **at least one shard per node**, ideally equal to node count for even distribution. With replication, each node ends up holding `(shard_number * replication_factor) / node_count` shard copies. For your 5-node cluster, `5 shards * replication_factor 2 = 10 shard copies / 5 nodes = 2 per node`, which is balanced.

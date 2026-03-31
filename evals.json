@@ -3,8 +3,8 @@
   "evals": [
     {
       "id": 1,
-      "prompt": "hey so we have about 50M vectors with 768 dimensions in qdrant and we're running on a single 64gb ram node. searches are getting slow, like 200ms p99, and we need to get that under 50ms. should we add more nodes or what?",
-      "expected_output": "Should recommend vertical scaling first (quantization, RAM check, HNSW tuning), explain latency vs throughput tradeoff, suggest segment count increase for latency, mention quantization to reduce memory footprint",
+      "prompt": "our qdrant p99 latency jumped from 30ms to 800ms last week after we crossed 50M vectors on a single 64gb node. we already have scalar quantization enabled. our team is debating whether to add 2 more nodes or upgrade to 128gb ram. searches use payload filters on a tenant_id field. what should we actually investigate first before spending money?",
+      "expected_output": "Should recommend checking RAM utilization and whether working set exceeds RAM, check optimizer status, distinguish latency vs throughput, suggest segment count tuning for latency, not jump to horizontal scaling",
       "expectations": [
         "Mentions quantization as a way to reduce memory usage",
         "Distinguishes between latency and throughput optimization",
@@ -15,8 +15,8 @@
     },
     {
       "id": 2,
-      "prompt": "we're building a multi-tenant SaaS and currently have about 5000 tenants each with maybe 10k-100k vectors. we've been creating one collection per tenant but we're hitting limits. what's the right architecture?",
-      "expected_output": "Should strongly recommend payload partitioning over collection-per-tenant, mention is_tenant=true index, explain that collection-per-tenant doesn't scale past hundreds",
+      "prompt": "we have a multi-tenant saas with 5000 tenants, each has 10k-100k vectors. we started with one collection per tenant but at around 800 collections qdrant started using 90%+ memory just for overhead and the optimizer is constantly running. we tried grouping small tenants into shared collections but search got really slow because the HNSW graph is global. what's the proper way to do this?",
+      "expected_output": "Should recommend payload partitioning with is_tenant=true to get per-tenant HNSW segments, mention payload_m, explain collection-per-tenant doesn't scale, reference multitenancy docs",
       "expectations": [
         "Recommends against one collection per tenant",
         "Suggests payload partitioning as the primary approach",
@@ -27,8 +27,8 @@
     },
     {
       "id": 3,
-      "prompt": "we index social media posts for semantic search and only care about the last 3 months. right now we just delete old posts with a cron job but the cluster performance keeps degrading after deletes. any better approach?",
-      "expected_output": "Should recommend shard rotation over filter-and-delete, explain that deletes create tombstones that degrade search, mention shard key per time period with instant resource reclamation",
+      "prompt": "we have a social media search index with a 3-month retention window. we run a nightly cron that does client.delete(filter=older_than_90_days) but after 6 months in production our searches went from 15ms to 200ms and disk usage keeps climbing even though the dataset size is stable. we've tried running optimizer manually but it doesn't help much. what's going on and how do we fix this?",
+      "expected_output": "Should diagnose tombstone buildup from soft deletes, recommend shard rotation over filter-and-delete, explain shard key per time period with instant reclamation, reference user-defined sharding docs",
       "expectations": [
         "Recommends shard rotation as the preferred approach",
         "Explains why filter-and-delete causes performance degradation (tombstones)",
@@ -39,8 +39,8 @@
     },
     {
       "id": 4,
-      "prompt": "our qdrant cluster has 3 nodes with 2 shards and we want to add 2 more nodes for capacity. but after adding the nodes the data is still on the original nodes. how do we redistribute?",
-      "expected_output": "Should explain that shards don't auto-redistribute, mention shard move API, recommend 6 shards for a 5-node cluster, warn about resharding cost",
+      "prompt": "we added 2 nodes to our 3-node qdrant cluster expecting it to automatically rebalance but nothing happened. the collection has 2 shards and all the data is still on the original nodes. the new nodes show 0 shards in the cluster info endpoint. how do we get the data distributed evenly and should we increase the shard count too?",
+      "expected_output": "Should explain shards don't auto-redistribute, show shard move API, recommend shard count as multiple of node count, warn resharding is expensive/last resort, mention resharding is Cloud-only",
       "expectations": [
         "Explains that adding nodes doesn't automatically redistribute data",
         "Mentions the shard move API for redistribution",
@@ -51,8 +51,8 @@
     },
     {
       "id": 5,
-      "prompt": "we're running qdrant 1.14 and want to upgrade to 1.17. our cluster has replication factor 1 and 2 nodes. what's the safest upgrade path?",
-      "expected_output": "Should warn about step-by-step upgrade requirement (1.14->1.15->1.16->1.17), warn that replication_factor:1 means downtime during upgrade, recommend upgrading SDK first",
+      "prompt": "we need to go from qdrant 1.14 to 1.17 this weekend. it's a 2-node cluster with replication_factor 1 and we're running in production with 99.9% uptime SLA. can we just swap the docker image tag to v1.17 and rolling restart? our devops team says that should work since qdrant is backward compatible",
+      "expected_output": "Should strongly warn against skipping versions, explain storage compatibility only between consecutive minors, warn RF:1 means no zero-downtime, recommend SDK-before-server ordering, mention Cloud alternative",
       "expectations": [
         "States that storage compatibility is only guaranteed for one minor version",
         "Recommends upgrading step by step: 1.14 to 1.15 to 1.16 to 1.17",
@@ -63,8 +63,8 @@
     },
     {
       "id": 6,
-      "prompt": "we need to handle about 500 QPS on our qdrant instance but currently maxing out at around 150. single node, 32gb ram, 8 cpu cores, 20M vectors at 384 dims. what should we tune?",
-      "expected_output": "Should recommend fewer larger segments, quantization with always_ram, batch search API, and if still not enough then read replicas",
+      "prompt": "we're maxing out at 150 QPS but need 500. single node, 32gb ram, 8 cores, 20M vectors at 384 dims. we tried increasing hnsw_ef and segment count to 16 to make it faster but QPS actually got worse. what are we doing wrong?",
+      "expected_output": "Should explain they're tuning for latency not throughput, recommend fewer larger segments (2 not 16), quantization with always_ram, batch search, limit optimizer CPU budget, horizontal scaling only as last resort",
       "expectations": [
         "Recommends reducing segment count (default_segment_number: 2)",
         "Suggests quantization with always_ram=true",

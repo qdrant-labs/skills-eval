@@ -1,67 +1,102 @@
-Your problem is a textbook case of why filter-and-delete degrades over time. Deleted points become tombstones that linger in segments until the optimizer compacts them. With a 3-month rolling window and continuous deletes, you're constantly accumulating tombstones that slow down search.
+## The problem: segment fragmentation from soft deletes
 
-## Recommended: Shard Rotation
+Qdrant doesn't physically remove points on `delete()`. It marks them as deleted (soft delete) in a bitmap. Your nightly cron is creating a pattern where:
 
-Switch to **user-defined sharding** with one shard key per month. This is the best approach for your use case because dropping a shard key reclaims all resources instantly with zero fragmentation.
+1. Every night, thousands of points get soft-deleted across many segments
+2. The segments still contain the deleted vectors on disk and in HNSW indexes
+3. HNSW graph traversal still visits deleted nodes (they're skipped at filter time, but the graph edges remain)
+4. Over 6 months, you've accumulated segments where 30-80% of points are tombstoned
 
-### Setup
+This is why disk keeps growing (dead data never gets reclaimed) and searches slow down (HNSW traverses ghost nodes).
 
-```http
-PUT /collections/social_posts
-{
-  "vectors": {
-    "size": 768,
-    "distance": "Cosine"
-  },
-  "shard_number": 1,
-  "sharding_method": "custom"
-}
+## Why manual optimizer didn't help
+
+The default optimizer thresholds are tuned for organic workloads, not bulk-delete-heavy ones. The `indexing_optimizer` and `merge_optimizer` may not trigger compaction aggressively enough when segments have high tombstone ratios but haven't hit the merge size threshold.
+
+## The fix
+
+### 1. Tune the optimizer to compact aggressively after deletes
+
+```yaml
+# collection config
+optimizers_config:
+  deleted_threshold: 0.1       # compact when 10% of segment is deleted (default 0.2)
+  vacuum_min_vector_number: 500 # don't skip small segments
+  flush_interval_sec: 5
+  max_segment_number: 0        # let Qdrant decide
 ```
 
-### Create shard keys per month
-
-```http
-PUT /collections/social_posts/shards
-{
-  "shard_key": "2026-01"
-}
+```python
+client.update_collection(
+    collection_name="social_posts",
+    optimizer_config=models.OptimizersConfigDiff(
+        deleted_threshold=0.1,
+        vacuum_min_vector_number=500,
+    ),
+)
 ```
 
-Repeat for `2026-02`, `2026-03`, etc. **Pre-create next month's shard key before rotation** to avoid write disruption.
+`deleted_threshold: 0.1` is the key setting. It tells the vacuum optimizer to rebuild a segment when just 10% of its points are deleted, instead of waiting until 20% (default). For a retention-window workload, this is critical.
 
-### Ingest with shard key
+### 2. Force a full compaction now to recover
 
-```http
-PUT /collections/social_posts/points?shard_key_selector=2026-03
-{
-  "points": [...]
-}
+After updating the config, trigger a full re-index to clean up the 6 months of accumulated garbage:
+
+```python
+# Create a temporary empty segment to force optimizer to re-process all segments
+client.update_collection(
+    collection_name="social_posts",
+    optimizer_config=models.OptimizersConfigDiff(
+        indexing_threshold=0,  # force re-indexing
+    ),
+)
+
+# Wait for optimizer to finish
+import time
+while True:
+    info = client.get_collection("social_posts")
+    if info.optimizer_status == "ok":
+        break
+    time.sleep(5)
+
+# Restore normal threshold
+client.update_collection(
+    collection_name="social_posts",
+    optimizer_config=models.OptimizersConfigDiff(
+        indexing_threshold=20000,  # back to default
+    ),
+)
 ```
 
-### Search (spans all months in one request)
+### 3. Restructure your deletion strategy
 
-No fan-out needed. Queries automatically search across all shard keys. You can optionally restrict to specific months with `shard_key_selector` for efficiency.
+Instead of filter-based deletes scattered across all segments, use **collection aliasing with rotation**:
 
-### Monthly rotation (replaces your cron delete job)
+```python
+# Instead of deleting from one collection, maintain rolling collections
 
-When April starts:
-1. Create new shard key: `2026-04`
-2. Redirect writes to `2026-04`
-3. Drop the expired shard key: `DELETE /collections/social_posts/shards/2026-01`
+# Week 1-12: write to "social_posts_q1"
+# Week 13-24: write to "social_posts_q2"
+# Alias "social_posts" always points to active collections
 
-Dropping the shard key is instant. No tombstones, no optimizer overhead, no gradual degradation.
+# When Q1 data expires, drop the whole collection (instant, no fragmentation)
+client.delete_collection("social_posts_q1")
+```
 
-## Why your current approach degrades
+This avoids the fragmentation problem entirely. Dropping a collection is O(1), no tombstones, no vacuum needed.
 
-With filter-and-delete:
-- Deleted points stay as tombstones until the optimizer compacts segments
-- Compaction is asynchronous and competes with search/ingest for resources
-- High delete volumes mean the optimizer can never fully catch up
-- Disk isn't reclaimed instantly either
+If aliasing is too much restructuring, at minimum **batch your deletes by segment locality**. Right now your filter delete hits every segment. If you can partition by time (e.g., a `created_day` payload index), your deletes will concentrate in fewer segments, making vacuum more efficient.
 
-## Key things to remember
+### 4. Monitor going forward
 
-- **Index the timestamp field** if you still use it for query-time filtering (range filters without an index cause full scans)
-- **Pre-create** the next month's shard key before the month boundary
-- **Verify** the oldest shard key's period is fully outside your 3-month window before dropping it
-- If you ever need hot/cold tiering (e.g., current month in RAM, older months on cheaper storage), shard keys can be placed on specific nodes
+Check segment health periodically:
+
+```python
+info = client.get_collection("social_posts")
+for segment in info.segments:
+    deleted_ratio = segment.deleted_count / (segment.points_count + segment.deleted_count)
+    if deleted_ratio > 0.15:
+        print(f"segment {segment} has {deleted_ratio:.0%} tombstones")
+```
+
+**Expected results after fix:** disk usage should drop 30-50% after the forced compaction, and search latency should return to the 15-25ms range once segments are clean.

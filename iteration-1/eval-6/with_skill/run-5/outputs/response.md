@@ -1,8 +1,35 @@
-You're at ~30GB just for raw vectors (20M × 384 × 4B), so 32GB RAM is extremely tight. That's likely your biggest bottleneck. Here's the priority order:
+## You're tuning in the wrong direction
 
-## 1. Enable Scalar Quantization (biggest win)
+Both changes you made hurt throughput:
 
-This cuts vector memory by ~4x, getting everything into RAM with room for OS cache.
+1. **Increasing `hnsw_ef`** improves recall/accuracy but makes each query slower, which directly reduces QPS. Lower `ef` = faster queries = higher throughput.
+
+2. **16 segments is way too many.** More segments means each query has to search more segment indexes and merge more results. For throughput, you want *fewer, larger* segments so each query touches less overhead.
+
+These are latency/accuracy knobs, not throughput knobs. Throughput and latency are opposite tuning directions.
+
+## What to do instead
+
+### 1. Reduce segments to 2
+
+```json
+PUT /collections/{name}
+{
+  "optimizers_config": {
+    "default_segment_number": 2
+  }
+}
+```
+
+This is the single biggest win for QPS. [Maximizing throughput docs](https://search.qdrant.tech/md/documentation/operations/optimize/?s=maximizing-throughput)
+
+### 2. Lower `hnsw_ef` back down
+
+Drop it to 64-128 range (or whatever gives you acceptable recall). Every point of `ef` costs throughput.
+
+### 3. Enable scalar quantization with `always_ram: true`
+
+Your dataset: 20M vectors x 384 dims x 4 bytes = ~29GB raw vectors. That doesn't fit in 32GB RAM, so you're hitting disk. Scalar quantization cuts that to ~7.5GB, which fits comfortably.
 
 ```json
 PUT /collections/{name}
@@ -16,66 +43,44 @@ PUT /collections/{name}
 }
 ```
 
-With `always_ram: true`, quantized vectors stay in memory while originals can live on disk. This alone should dramatically increase QPS since you're almost certainly IOPS-bound right now. [Quantization docs](https://search.qdrant.tech/md/documentation/manage-data/quantization/)
-
-## 2. Reduce Segment Count
-
-Fewer, larger segments = less per-query overhead for throughput workloads.
+Search with quantized vectors in RAM, rescore top candidates from disk:
 
 ```json
-PUT /collections/{name}
+POST /collections/{name}/points/query
 {
-  "optimizers_config": {
-    "default_segment_number": 2
-  }
-}
-```
-
-[Maximizing throughput](https://search.qdrant.tech/md/documentation/operations/optimize/?s=maximizing-throughput)
-
-## 3. Limit Optimizer CPU Budget
-
-Reserve CPUs for queries instead of indexing:
-
-```yaml
-# config.yaml
-optimizer_cpu_budget: 2
-```
-
-This gives 6 of your 8 cores to search, 2 to indexing. Without this, background optimization can steal CPU during writes. [Low latency search](https://search.qdrant.tech/md/documentation/search/low-latency-search/)
-
-## 4. Use Batch Search API
-
-If your clients send individual requests, switch to batch search to amortize overhead. [Batch search](https://search.qdrant.tech/md/documentation/search/search/?s=batch-search-api)
-
-## 5. Use Global Rescoring with Quantization
-
-When searching with quantized vectors, use `rescore: true` with oversampling to maintain quality while reducing disk reads:
-
-```json
-{
-  "search_params": {
+  "query": [0.1, 0.2, ...],
+  "params": {
     "quantization": {
-      "rescore": true,
-      "oversampling": 1.5
+      "rescore": true
     }
   }
 }
 ```
 
-[Large-scale search tutorial](https://search.qdrant.tech/md/documentation/tutorials-operations/large-scale-search/?s=search-query)
+[Quantization docs](https://search.qdrant.tech/md/documentation/manage-data/quantization/)
 
-## If Still Not Enough: Horizontal Scale
+### 4. Use batch search API
 
-After tuning, if you're still under 500 QPS, add read replicas. With `replication_factor: 2` on a second node, you roughly double query capacity without re-sharding. [Replication docs](https://search.qdrant.tech/md/documentation/operations/distributed_deployment/?s=replication)
+If your queries arrive in bursts, batch them. This amortizes per-request overhead significantly. [Batch search docs](https://search.qdrant.tech/md/documentation/search/search/?s=batch-search-api)
 
-## Summary
+### 5. Limit optimizer CPU budget
 
-| Change | Expected Impact |
-|---|---|
-| Scalar quantization + `always_ram` | 2-4x (eliminates disk bottleneck) |
-| 2 segments instead of default | 10-30% improvement |
-| `optimizer_cpu_budget: 2` | Reduces latency spikes during writes |
-| Batch search | 20-50% if currently sending individual requests |
+Reserve CPU for queries instead of background indexing:
 
-Quantization is your first move. Getting vectors out of disk and into RAM on a 32GB node with 28.8GB of raw vectors is almost certainly why you're stuck at 150 QPS.
+```yaml
+# config.yaml
+optimizers:
+  optimizer_cpu_budget: 2  # uses 2 of 8 cores for indexing, leaves 6 for search
+```
+
+[Low latency search docs](https://search.qdrant.tech/md/documentation/search/low-latency-search/)
+
+## If you're still short after all that
+
+With quantization in RAM + 2 segments + batching on 8 cores, you should get well past 500 QPS at 384 dims. But if not:
+
+- **Add a read replica** (`replication_factor: 2`) to double query capacity. [Replication docs](https://search.qdrant.tech/md/documentation/operations/distributed_deployment/?s=replication)
+- Check if disk I/O is the bottleneck (provisioned IOPS or NVMe helps). [Disk performance article](https://qdrant.tech/articles/memory-consumption/)
+- On Linux, enable `io_uring` for async disk reads. [io_uring article](https://qdrant.tech/articles/io_uring/)
+
+The core issue: you were optimizing for accuracy when you needed to optimize for throughput. Fewer segments, lower `ef`, quantization in RAM.

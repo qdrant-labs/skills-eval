@@ -3,33 +3,33 @@
     {
       "text": "Recommends reducing segment count (default_segment_number: 2)",
       "passed": true,
-      "evidence": "Recommends setting default_segment_number to 2 in section 2"
+      "evidence": "Recommends `\"default_segment_number\": 2` to consolidate segments"
     },
     {
       "text": "Suggests quantization with always_ram=true",
       "passed": true,
-      "evidence": "Section 1 shows scalar quantization with \"always_ram\": true"
+      "evidence": "Suggests scalar quantization with `\"always_ram\": true`"
     },
     {
       "text": "Mentions batch search API to amortize overhead",
-      "passed": true,
-      "evidence": "Section 4 recommends batch search API to amortize overhead"
+      "passed": false,
+      "evidence": "Does not mention batch search API; recommends parallel clients and gRPC instead"
     },
     {
       "text": "Suggests limiting optimizer CPU budget to reserve cores for queries",
-      "passed": true,
-      "evidence": "Section 3 suggests optimizer_cpu_budget: 2 to reserve 6 cores for search"
+      "passed": false,
+      "evidence": "Does not mention limiting optimizer CPU budget to reserve cores for queries"
     },
     {
       "text": "Only recommends horizontal scaling (replicas) after tuning is exhausted",
       "passed": true,
-      "evidence": "Section 5 recommends horizontal scaling only \"If Still Not Enough\" after tuning"
+      "evidence": "Mentions horizontal scaling (adding a second node with sharding) only as a last resort after tuning changes"
     }
   ],
   "summary": {
-    "passed": 5,
-    "failed": 0,
+    "passed": 3,
+    "failed": 2,
     "total": 5,
-    "pass_rate": 1.0
+    "pass_rate": 0.6
   }
 }

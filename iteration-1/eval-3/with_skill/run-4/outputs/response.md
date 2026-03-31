@@ -1,49 +1,91 @@
-## Switch from filter-and-delete to shard rotation
+## Diagnosis
 
-Your performance degradation is caused by tombstoned points. When you delete points, they're not immediately removed. They linger as tombstones until the optimizer compacts segments, and during that window they still get scanned during search. With a cron job deleting large batches, the optimizer can't keep up.
+You're hitting the known degradation pattern of **filter-and-delete** on time-series data. Here's what's happening:
 
-**Shard rotation** fixes this completely. Instead of deleting individual points, you drop entire shard keys, which reclaims resources instantly with zero fragmentation.
+1. **Tombstone accumulation**: `client.delete(filter=...)` doesn't physically remove data. It marks points as deleted (tombstoned). These tombstones still exist in segments and are checked during search, which is why latency climbed from 15ms to 200ms.
 
-### Setup
+2. **Segment fragmentation**: After 6 months of daily bulk deletes, your segments are full of holes. The optimizer compacts segments eventually, but with continuous heavy deletes it can never fully catch up, especially if your segments are large.
 
-1. Create a collection with [user-defined sharding](https://search.qdrant.tech/md/documentation/operations/distributed_deployment/?s=user-defined-sharding) enabled
+3. **Disk not reclaimed**: Compaction is asynchronous and creates new segments before dropping old ones. With constant churn, you get overlapping segment lifecycles that keep disk usage elevated even though logical dataset size is stable.
 
-2. Create one shard key per month: `2026-01`, `2026-02`, `2026-03`, etc.
+Running the optimizer manually doesn't help much because it's already trying to compact. The fundamental problem is that filter-and-delete is the wrong strategy for millions of daily deletes.
 
-3. Write all incoming posts to the current month's shard key:
-   ```json
-   PUT /collections/posts/points
-   {
-     "shard_key": "2026-03",
-     "points": [...]
-   }
-   ```
+## Fix: Switch to Shard Rotation
 
-4. When a new month starts (e.g., April), pre-create the `2026-04` shard key **before** the month rolls over, then redirect writes to it
+This is the recommended approach for time-windowed data like social media search. [User-defined sharding docs](https://search.qdrant.tech/md/documentation/operations/distributed_deployment/?s=user-defined-sharding)
 
-5. Drop the shard key that falls outside your 3-month window. When April starts, drop `2025-12`:
-   ```json
-   POST /collections/posts/sharding/delete-key
-   {
-     "shard_key": "2025-12"
-   }
-   ```
+### Migration plan
 
-### Why this fixes your problem
+**1. Recreate the collection with user-defined sharding:**
 
-- Dropping a shard key is an instant, atomic operation. No tombstones, no optimizer overhead, no gradual degradation.
-- Queries still span all months in a single request (no application-level fan-out needed).
-- You can optionally pass `shard_key_selector` at query time to search only specific months if you want even faster queries for "last 7 days" type use cases.
+```python
+client.create_collection(
+    collection_name="social_search_v2",
+    vectors_config=vectors_config,  # same as current
+    sharding_method="custom",
+)
+```
 
-### Migration path
+**2. Create one shard key per month (your 3-month window):**
 
-1. Create a new collection with user-defined sharding
-2. Backfill the last 3 months of posts, writing each to its respective monthly shard key
-3. Swap over using a [collection alias](https://search.qdrant.tech/md/documentation/manage-data/collections/?s=collection-aliases) so the cutover is atomic
-4. Replace your delete cron job with a rotation cron that drops the oldest shard key and pre-creates next month's key
+```python
+# e.g., for April, May, June 2026
+for month in ["2026-04", "2026-05", "2026-06"]:
+    client.create_shard_key("social_search_v2", month)
+```
 
-### What to avoid
+**3. Ingest into the current month's shard key:**
 
-- Don't skip pre-creating next month's shard key before rotation. Writes will fail if the shard key doesn't exist yet.
-- Don't use weekly granularity unless your volume truly demands it. Monthly keeps operational overhead low for a 3-month window (only 3-4 active shard keys).
-- If you also filter by timestamp within queries, make sure you still have a [payload index](https://search.qdrant.tech/md/documentation/manage-data/indexing/?s=payload-index) on the timestamp field for efficient range filtering within a shard.
+```python
+client.upsert(
+    collection_name="social_search_v2",
+    points=points,
+    shard_key_selector="2026-06",
+)
+```
+
+**4. Monthly rotation cron (replaces your nightly delete):**
+
+```python
+# On the 1st of each month:
+next_month = "2026-07"
+expired_month = "2026-04"  # 3 months ago
+
+# Pre-create next month BEFORE writes need it
+client.create_shard_key("social_search_v2", next_month)
+
+# Drop the expired month - instant, no tombstones, no fragmentation
+client.delete_shard_key("social_search_v2", expired_month)
+```
+
+### Why this fixes every symptom
+
+| Problem | Why it goes away |
+|---|---|
+| 15ms to 200ms latency | No tombstones to scan during search |
+| Disk keeps climbing | Dropping a shard key reclaims all resources instantly, no async compaction needed |
+| Optimizer can't keep up | Nothing to compact, rotation is a clean cut |
+
+### Optional: scope queries to recent data only
+
+If most queries only care about the last few weeks, use `shard_key_selector` to skip older months entirely:
+
+```python
+client.query_points(
+    collection_name="social_search_v2",
+    query=embedding,
+    shard_key_selector="2026-06",  # search only current month
+)
+```
+
+Omit `shard_key_selector` to search all active months in one request (no application-level fan-out needed, unlike collection rotation).
+
+### Key operational notes
+
+- **Pre-create** next month's shard key a day before rotation to avoid write disruption
+- Keep a `timestamp` payload index anyway for intra-month filtering ([Payload index docs](https://search.qdrant.tech/md/documentation/manage-data/indexing/?s=payload-index))
+- If you want hot/cold tiering, place the current month's shard on fast-storage nodes and older months on cheaper nodes via shard placement
+
+### Immediate relief for your current collection
+
+While you migrate, you can reduce the pain by forcing a more aggressive compaction. Set `optimizer_config.indexing_threshold_kb` lower to trigger more frequent segment merges. But this is a bandaid. The structural fix is shard rotation.

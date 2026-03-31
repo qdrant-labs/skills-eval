@@ -1,65 +1,60 @@
-After adding nodes to a Qdrant cluster, shards don't automatically redistribute. You need to manually move or replicate shards to the new nodes.
+This is exactly the situation the Qdrant horizontal scaling docs warn about. Here's what's happening and how to fix it:
 
-## Redistribute shards to new nodes
+## Why nothing happened
 
-Use the **replicate + move** shard API to transfer shards from existing nodes to the new ones.
+Qdrant does **not** auto-rebalance shards when you add nodes. Your 2 shards are still pinned to the original nodes where they were created. The new nodes are idle because no one told Qdrant to move data there.
 
-**Step 1: Check current shard distribution**
+## Step 1: Increase shard count first
 
-```bash
-GET /collections/{collection_name}/cluster
+With 2 shards across 5 nodes, you can't distribute evenly no matter what. You need a shard count that's a multiple of your node count.
+
+**For a 5-node cluster, use 10 shards** (2 per node). If you plan to stay at 5 nodes, this gives clean distribution.
+
+However, there's a catch: **resharding (changing shard count on an existing collection) is only available in Qdrant Cloud, not self-hosted deployments.** For self-hosted, your options are:
+
+1. **Create a new collection** with `shard_number: 10` and `replication_factor: 2`, then migrate data from the old collection.
+2. **Over-provision shards** on future collections to avoid this problem (e.g., 10-15 shards for a 5-node cluster).
+
+```http
+PUT /collections/my_collection
+{
+  "vectors": {
+    "size": 768,
+    "distance": "Cosine"
+  },
+  "shard_number": 10,
+  "replication_factor": 2
+}
 ```
 
-This shows which shards live on which `peer_id`. You'll see all shards on nodes 0, 1, 2.
+## Step 2: If you want to redistribute without changing shard count
 
-**Step 2: Move shards to new nodes**
+If recreating the collection isn't feasible right now, you can manually move shards using the **shard move API** to at least get your 2 shards onto different nodes:
 
-Use the `move` operation to relocate a shard replica from an old node to a new one:
-
-```bash
-POST /collections/{collection_name}/cluster
+```http
+POST /collections/my_collection/cluster
 {
   "move_shard": {
     "shard_id": 0,
-    "from_peer_id": 101,
-    "to_peer_id": 104
+    "from_peer_id": 111,
+    "to_peer_id": 444
   }
 }
 ```
 
-This creates a replica on the target node, syncs data, then removes the source replica. It's a safe, zero-downtime operation.
+Get peer IDs from `GET /cluster` and shard placement from `GET /collections/my_collection/cluster`. But with only 2 shards across 5 nodes, 3 nodes will always be idle (unless replicas land on them).
 
-**Step 3: Plan your target layout**
+## Recommended path forward
 
-With 5 nodes and 2 shards (assuming replication factor of 1), a balanced layout would be:
+| Step | Action |
+|------|--------|
+| 1 | Create new collection with `shard_number: 10`, `replication_factor: 2` |
+| 2 | Re-index/migrate data from old collection to new |
+| 3 | Swap collection aliases so clients point to the new collection |
+| 4 | Drop old collection |
 
-| Shard | Node |
-|-------|------|
-| 0     | node 3 (new) |
-| 1     | node 4 (new) |
+This gives you 10 shards across 5 nodes (2 per node), plus 10 replicas distributed across the cluster for fault tolerance. Each node handles roughly equal load.
 
-Or if you have `replication_factor: 2`, spread replicas across old and new nodes for fault tolerance.
+## Future-proofing
 
-**Step 4: If you want more parallelism, reshard**
-
-2 shards across 5 nodes means some nodes sit idle. Consider resharding to 5 shards:
-
-```bash
-POST /collections/{collection_name}/cluster
-{
-  "resharding": {
-    "direction": "up",
-    "peer_id": 104,
-    "shard_id": 2
-  }
-}
-```
-
-Repeat for each new shard you want to create on each new node. This splits data more evenly and lets all 5 nodes serve queries in parallel.
-
-## Key points
-
-- **Shard moves are online**: reads continue during transfer, no downtime.
-- **One move at a time** per collection is safest. Wait for each to complete before starting the next (check status via the cluster endpoint).
-- **Resharding** (adding more shards) gives better parallelism than just moving 2 shards across 5 nodes. With only 2 shards, 3 nodes will always be idle (or only hold replicas).
-- After redistribution, verify balance with `GET /collections/{collection_name}/cluster` again.
+When creating collections, always pick a shard count that's a multiple of your expected max node count. For 3-6 node clusters, **6-12 shards** is the sweet spot. This avoids the painful migration you're about to do.

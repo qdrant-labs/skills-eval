@@ -1,88 +1,71 @@
-After adding nodes to a Qdrant cluster, shards don't automatically move. You need to manually replicate and then remove the old replicas.
+Here's what's happening and how to fix it.
 
-## Step-by-step redistribution
+## Why nothing happened
 
-**1. Create new replicas on the new nodes:**
+Qdrant does **not** automatically rebalance shards when you add nodes. Shards stay where they were created. With 2 shards on a 3-node cluster, those 2 shards landed on 2 of the original 3 nodes. Adding 2 more nodes (now 5 total) changes nothing without manual intervention.
 
-```http
-POST /collections/{collection_name}/cluster
-{
-  "replicate_shard": {
-    "shard_id": 0,
-    "from_peer_id": 101,
-    "to_peer_id": 104
-  }
-}
+## Step 1: Manually move shards to the new nodes
+
+Use the [shard move API](https://qdrant.tech/documentation/guides/distributed_deployment/#moving-shards) to redistribute:
+
+```bash
+# Move shard 0 from its current node to one of the new nodes
+curl -X POST "http://localhost:6333/collections/{collection_name}/cluster" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "move_shard": {
+      "shard_id": 0,
+      "from_peer_id": <original_node_peer_id>,
+      "to_peer_id": <new_node_peer_id>
+    }
+  }'
 ```
 
-```http
-POST /collections/{collection_name}/cluster
-{
-  "replicate_shard": {
-    "shard_id": 1,
-    "from_peer_id": 102,
-    "to_peer_id": 105
-  }
-}
+Check your current shard placement first:
+
+```bash
+curl "http://localhost:6333/collections/{collection_name}/cluster"
 ```
 
-Replace `peer_id` values with your actual node IDs. Get them from:
+This shows which `peer_id` holds which shard. Use this to plan your moves.
 
-```http
-GET /cluster
+## Step 2: Yes, increase shard count
+
+2 shards across 5 nodes means at best 2 nodes do work and 3 sit idle. You cannot distribute 2 shards evenly across 5 nodes.
+
+**Recommended shard count for 5 nodes: 5 or 10 shards.** This gives you 1-2 shards per node with even distribution. For a 3-6 node cluster, 6-12 shards is the general recommendation, but the key rule is: **shard count should be a multiple of node count**.
+
+### The catch: resharding is limited
+
+- **Qdrant Cloud**: resharding is available and handles this transparently
+- **Self-hosted**: resharding is **not available**. Your options:
+  1. **Create a new collection** with the correct shard count and migrate data into it
+  2. **Over-provision shards from the start** on future collections
+
+### Migration approach for self-hosted
+
+```bash
+# Create new collection with proper shard config
+curl -X PUT "http://localhost:6333/collections/{new_collection}" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "vectors": {
+      "size": <your_dim>,
+      "distance": "Cosine"
+    },
+    "shard_number": 5,
+    "replication_factor": 2
+  }'
 ```
 
-**2. Wait for replication to finish.** Monitor with:
+Then scroll through the old collection and upsert into the new one. With `replication_factor: 2` on 5 nodes, each shard has a replica on another node, giving you fault tolerance (can lose 1 node without downtime).
 
-```http
-GET /collections/{collection_name}/cluster
-```
+## Config recommendation summary
 
-Each shard replica should show `"state": "Active"` before proceeding.
+| Parameter | Current | Recommended |
+|---|---|---|
+| `shard_number` | 2 | 5 or 10 |
+| `replication_factor` | unknown | 2 |
+| Nodes | 5 | 5 (good) |
 
-**3. Remove the old replicas you want to drop:**
-
-```http
-POST /collections/{collection_name}/cluster
-{
-  "drop_replica": {
-    "shard_id": 0,
-    "peer_id": 101
-  }
-}
-```
-
-## Recommended layout for 5 nodes, 2 shards
-
-With 5 nodes you have room for replication factor 2 while spreading load:
-
-| Shard | Replica 1 | Replica 2 |
-|-------|-----------|-----------|
-| 0     | Node 1    | Node 4    |
-| 1     | Node 2    | Node 5    |
-
-Node 3 stays available for future growth or a third shard.
-
-Alternatively, if you want all 5 nodes active, increase to `replication_factor: 2` and spread replicas across all nodes so each node holds roughly one shard replica.
-
-## If you want automatic balancing
-
-Qdrant doesn't auto-rebalance today. If you want more even distribution without manual moves, you can **re-shard** the collection (increase shard count to match node count). This requires recreating the collection with more shards:
-
-```http
-PUT /collections/{collection_name}
-{
-  "shard_number": 5,
-  "replication_factor": 2,
-  ...
-}
-```
-
-Then re-index your data. This gives one shard per node, which is the most even distribution.
-
-## Key points
-
-- `replicate_shard` copies data to a new node while keeping the original
-- `drop_replica` removes a shard copy from a node
-- Always verify replicas are `Active` before dropping the source
-- `move_shard` does replicate + drop in one operation but is less safe (if interrupted, you could lose data). Prefer the two-step approach for production.
+**For future collections**, always set `shard_number` as a multiple of your node count and plan for growth. Over-provisioning shards (e.g., 10 shards on 5 nodes) gives you room to add nodes later without needing to reshard.

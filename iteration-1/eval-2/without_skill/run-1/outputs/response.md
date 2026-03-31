@@ -1,64 +1,79 @@
-Your current one-collection-per-tenant approach is the classic anti-pattern. At 5,000 tenants you're well past the scaling limit (collections carry significant per-collection overhead in memory, WAL files, optimizer threads, etc.). Here's what to do:
+# Multi-tenant architecture in Qdrant: use payload-based tenancy with tenant indexing
 
-## Migrate to a single shared collection with payload-based tenant partitioning
+Your two attempts hit the two classic anti-patterns:
 
-**Architecture:** One collection (or a small number of collections), with a `tenant_id` field on every point. Queries filter by tenant.
+1. **Collection-per-tenant**: each collection carries fixed overhead (HNSW graph, WAL, segment metadata, optimizer thread). At 5000 tenants this is unsustainable.
+2. **Shared collection without tenant-aware indexing**: HNSW builds one global graph, so filtered searches degrade because most traversed nodes get rejected by the filter.
 
-### 1. Collection setup
+## The correct approach: single collection + indexed tenant payload
+
+Put all tenants in one collection. Add a `tenant_id` payload field. Create a **keyword index** on it. Then use the `tenant_id` as a query filter. Qdrant will use the payload index to restrict HNSW traversal to only that tenant's vectors.
+
+### 1. Create the collection
 
 ```python
-from qdrant_client import QdrantClient, models
+from qdrant_client import QdrantClient
+from qdrant_client.models import (
+    VectorParams, Distance, PayloadSchemaType,
+    TokenizerType, KeywordIndexParams, PayloadIndexParams
+)
 
 client = QdrantClient(url="http://localhost:6333")
 
 client.create_collection(
-    collection_name="main",
-    vectors_config=models.VectorParams(
+    collection_name="saas_vectors",
+    vectors_config=VectorParams(
         size=1536,  # your embedding dim
-        distance=models.Distance.COSINE,
+        distance=Distance.COSINE,
     ),
+    # critical: raise this for 5000 tenants
+    optimizers_config={"indexing_threshold": 20000},
 )
 ```
 
-### 2. Create a tenant index with `is_tenant=true`
-
-This is critical. It tells Qdrant to build per-tenant posting lists instead of a global HNSW graph, which massively improves filtering performance:
+### 2. Create a keyword index on tenant_id
 
 ```python
 client.create_payload_index(
-    collection_name="main",
+    collection_name="saas_vectors",
     field_name="tenant_id",
-    field_schema=models.PayloadSchemaType.KEYWORD,
-    is_tenant=True,  # do NOT skip this
+    field_schema=PayloadSchemaType.KEYWORD,
 )
 ```
+
+This is what makes filtered search fast. Without it, Qdrant does a post-filter on the global HNSW graph. With it, Qdrant pre-filters using the index.
 
 ### 3. Upsert with tenant_id on every point
 
 ```python
 client.upsert(
-    collection_name="main",
+    collection_name="saas_vectors",
     points=[
-        models.PointStruct(
-            id="point-uuid",
-            vector=[0.1, 0.2, ...],
-            payload={"tenant_id": "tenant_123", "text": "..."},
-        )
-    ],
+        {
+            "id": "point-uuid",
+            "vector": [0.1, 0.2, ...],
+            "payload": {
+                "tenant_id": "tenant_0042",
+                "title": "some document",
+            }
+        }
+    ]
 )
 ```
 
-### 4. Query with tenant filter
+### 4. Search scoped to a tenant
 
 ```python
+from qdrant_client.models import Filter, FieldCondition, MatchValue
+
 results = client.query_points(
-    collection_name="main",
+    collection_name="saas_vectors",
     query=[0.1, 0.2, ...],
-    query_filter=models.Filter(
+    query_filter=Filter(
         must=[
-            models.FieldCondition(
+            FieldCondition(
                 key="tenant_id",
-                match=models.MatchValue(value="tenant_123"),
+                match=MatchValue(value="tenant_0042"),
             )
         ]
     ),
@@ -66,31 +81,92 @@ results = client.query_points(
 )
 ```
 
-### 5. Calibrate performance
+### 5. Set `indexing_threshold` correctly
 
-For your scale (~5k tenants, 50M-500M total vectors), tune these:
+The default `indexing_threshold` is 20,000 points. Below that, Qdrant uses brute-force (plain segment) instead of HNSW. For your workload:
 
-- Set `payload_m` in HNSW config instead of relying on the global graph. This controls the per-segment graph quality for filtered searches:
+- Total vectors: 5000 tenants x ~50k avg = ~250M vectors
+- You want HNSW active, so keep `indexing_threshold` well below your segment sizes
+- 20,000 is fine for your scale. If you shard and segments get smaller, lower it.
+
+```yaml
+# qdrant config or via API
+optimizers_config:
+  indexing_threshold: 20000
+```
+
+## Why this works and collection-per-tenant doesn't
+
+| Factor | Collection-per-tenant | Payload-indexed tenancy |
+|---|---|---|
+| Memory overhead | ~50-100MB per collection (metadata, HNSW, WAL) | One set of overhead total |
+| Optimizer threads | One per collection, constant churn | One optimizer, batched |
+| Filtered search speed | N/A (no filter needed) | Fast with keyword index (pre-filter) |
+| At 5000 tenants | 250-500GB just in overhead | Marginal per-tenant cost |
+
+## Additional config for your scale
+
+**HNSW tuning** for 250M+ vectors:
+
+```yaml
+hnsw_config:
+  m: 16              # default, good balance
+  ef_construct: 100  # default, raise to 200 if recall matters more than ingest speed
+  on_disk: true      # critical at 250M vectors, keeps HNSW graph on disk
+```
+
+**Quantization** to reduce memory:
 
 ```python
+from qdrant_client.models import ScalarQuantization, ScalarQuantizationConfig, ScalarType
+
 client.update_collection(
-    collection_name="main",
-    hnsw_config=models.HnswConfigDiff(
-        payload_m=16,  # default is 0 (disabled), 16 is a good starting point
+    collection_name="saas_vectors",
+    quantization_config=ScalarQuantization(
+        scalar=ScalarQuantizationConfig(
+            type=ScalarType.INT8,
+            quantile=0.99,
+            always_ram=True,  # keep quantized vectors in RAM for speed
+        )
     ),
 )
 ```
 
-## If some tenants are much larger than others
+This cuts memory per vector by ~4x (float32 to int8) while keeping the full vectors on disk for rescoring.
 
-Use **tiered multitenancy**: promote your largest tenants (say, those with 100k+ vectors) to dedicated shards via custom sharding, while keeping the long tail of small tenants on shared shards. This prevents a few heavy tenants from degrading performance for everyone else.
+**Sharding** if one node isn't enough:
 
-## What NOT to do
+```python
+client.create_collection(
+    collection_name="saas_vectors",
+    vectors_config=VectorParams(size=1536, distance=Distance.COSINE),
+    shard_number=4,  # spread across nodes
+)
+```
 
-- **Don't skip `is_tenant=true`** on the tenant index. Without it, Qdrant does sequential scans per tenant instead of indexed lookups.
-- **Don't build a global HNSW graph** for multi-tenant collections. Use `payload_m` instead.
-- **Don't keep one-collection-per-tenant** unless you have a legal/compliance requirement for per-tenant encryption keys (and even then, minimize collection count).
+## Tenant isolation for deletion/updates
 
-## Migration path
+To delete all data for a tenant (e.g., account cancellation):
 
-Roll this out incrementally: create the new shared collection, migrate tenants in batches (writing to both old and new during transition), validate query results match, then cut over and drop the old collections.
+```python
+client.delete(
+    collection_name="saas_vectors",
+    points_selector=Filter(
+        must=[
+            FieldCondition(
+                key="tenant_id",
+                match=MatchValue(value="tenant_0042"),
+            )
+        ]
+    ),
+)
+```
+
+## Summary
+
+- One collection, all tenants
+- `tenant_id` keyword payload index (this is the critical piece)
+- Filter every query by `tenant_id`
+- `on_disk: true` for HNSW at your scale
+- Scalar quantization with `always_ram: true` for memory efficiency
+- This pattern is explicitly what Qdrant recommends for multi-tenant SaaS

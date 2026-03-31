@@ -1,7 +1,7 @@
 {
   "eval_id": 1,
   "eval_name": "eval-1",
-  "prompt": "hey so we have about 50M vectors with 768 dimensions in qdrant and we're running on a single 64gb ram node. searches are getting slow, like 200ms p99, and we need to get that under 50ms. should we add more nodes or what?",
+  "prompt": "our qdrant p99 latency jumped from 30ms to 800ms last week after we crossed 50M vectors on a single 64gb node. we already have scalar quantization enabled. our team is debating whether to add 2 more nodes or upgrade to 128gb ram. searches use payload filters on a tenant_id field. what should we actually investigate first before spending money?",
   "assertions": [
     "Mentions quantization as a way to reduce memory usage",
     "Distinguishes between latency and throughput optimization",

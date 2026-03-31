@@ -3,27 +3,27 @@
     {
       "text": "Recommends against one collection per tenant",
       "passed": true,
-      "evidence": "\"It doesn't scale past a few hundred collections and wastes resources\""
+      "evidence": "Recommends consolidating into a single shared collection instead of per-tenant collections"
     },
     {
       "text": "Suggests payload partitioning as the primary approach",
       "passed": true,
-      "evidence": "\"Single Shared Collection with Payload Partitioning\" is the recommended architecture"
+      "evidence": "The entire response centers on payload partitioning with tenant_id field on every point"
     },
     {
       "text": "Mentions is_tenant=true for the tenant index",
       "passed": true,
-      "evidence": "\"Create a tenant index with `is_tenant: true`\" with code example"
+      "evidence": "Explicitly shows `\"is_tenant\": true` in the payload index creation step"
     },
     {
       "text": "References the multitenancy documentation",
       "passed": true,
-      "evidence": "Links to Multitenancy documentation at the end"
+      "evidence": "Links to the multitenancy documentation page"
     },
     {
       "text": "Mentions that collection-per-tenant doesn't scale past a few hundred",
       "passed": true,
-      "evidence": "\"doesn't scale past a few hundred collections\""
+      "evidence": "States 90%+ memory at 800 collections and describes the overhead of per-tenant collections, implying it doesn't scale past a few hundred"
     }
   ],
   "summary": {

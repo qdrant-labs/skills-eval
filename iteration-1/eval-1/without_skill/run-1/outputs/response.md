@@ -1,74 +1,110 @@
-Here's your situation and what to do about it.
+Good question. Before spending money, investigate these in order:
 
-## The math: you're in memory pressure
+## 1. Check if your index is actually in RAM
 
-- **50M vectors x 768 dims x 4 bytes x 1.5 (overhead) = ~230 GB** for full-precision vectors + HNSW index
-- Your 64GB node can't hold that in RAM. The OS is constantly evicting pages from cache, which is exactly why your p99 is 200ms.
-- Running at >80% RAM utilization is a performance cliff for Qdrant. You're way past it.
+With 50M vectors + scalar quantization on 64GB, you're likely right at the edge. Verify:
 
-## Step 1: Enable scalar quantization (before adding nodes)
+```bash
+# Check collection info
+curl -s localhost:6333/collections/YOUR_COLLECTION | jq '.result.optimizer_status'
+```
 
-This is the single biggest win. Scalar quantization (SQ) compresses float32 to int8, cutting vector memory by ~4x.
+If optimizer status shows `indexing` or you see `"status": "yellow"`, your HNSW index got evicted to disk. That alone explains 30ms → 800ms. Scalar quantization reduces vector storage but the HNSW graph itself still needs RAM.
 
-```http
-PUT /collections/{collection_name}
+Check actual memory usage:
+```bash
+curl -s localhost:6333/telemetry | jq '.result.collections'
+```
+
+## 2. Check your payload index on tenant_id
+
+This is the most common miss. Without a proper payload index, every filtered search does a full scan before ANN kicks in.
+
+```bash
+curl -s localhost:6333/collections/YOUR_COLLECTION | jq '.result.payload_schema'
+```
+
+If `tenant_id` is not listed or shows `"points": 0`, you're missing the index. Create it:
+
+```bash
+curl -X PUT localhost:6333/collections/YOUR_COLLECTION/index \
+  -H 'Content-Type: application/json' \
+  -d '{"field_name": "tenant_id", "field_schema": "keyword"}'
+```
+
+This alone can fix everything. Filtered search without a payload index degrades catastrophically at scale.
+
+## 3. Check if you're hitting the "large tenant" filter problem
+
+Even with a payload index, if some tenants have millions of vectors, the default search strategy may switch from indexed to plain scan. Check your search parameters:
+
+```json
 {
-  "quantization_config": {
-    "scalar": {
-      "type": "int8",
-      "quantile": 0.99,
-      "always_ram": true
+  "filter": { "must": [{ "key": "tenant_id", "match": { "value": "big_customer" } }] },
+  "params": {
+    "indexed_only": true,
+    "exact": false
+  }
+}
+```
+
+Setting `indexed_only: true` forces HNSW usage even for large filter cardinalities. Tradeoff: slightly lower recall for large tenants, but consistent latency.
+
+## 4. Check optimizer and segment state
+
+```bash
+curl -s localhost:6333/collections/YOUR_COLLECTION | jq '.result.segments_count'
+```
+
+If segment count is high (50+), your segments haven't been merged. Many small segments = many sequential searches = high latency. This happens after bulk uploads without letting the optimizer catch up. You can force optimization:
+
+```bash
+curl -X POST localhost:6333/collections/YOUR_COLLECTION/optimize
+```
+
+## 5. Quantization config check
+
+Verify scalar quantization is actually being used at search time:
+
+```json
+{
+  "params": {
+    "quantization": {
+      "rescore": true,
+      "oversampling": 1.5
     }
   }
 }
 ```
 
-With SQ: **~230GB / 4 = ~57GB** for quantized vectors. That fits in 64GB, but barely, with no headroom for HNSW, payload indexes, or optimizer operations.
+If `rescore: true` with high `oversampling`, you're reading original vectors from disk for every result, which defeats the purpose at 50M scale. Try `oversampling: 1.0` or even `rescore: false` and measure recall impact.
 
-## Step 2: Scale vertically to 128GB RAM
+## The actual recommendation
 
-With quantization, 128GB gives you comfortable headroom (~45% utilization). This alone should drop your p99 well under 50ms since the entire quantized index fits in RAM.
+**Do this before buying anything:**
 
-If vertical scaling isn't an option, go horizontal (see step 3).
+1. Add the `tenant_id` keyword payload index if missing (most likely culprit)
+2. Check segment count and force optimize if fragmented
+3. Verify HNSW graph fits in RAM via telemetry
 
-## Step 3 (if needed): Tune HNSW for latency
+**If you still need to scale after that:**
 
-Once memory pressure is resolved, tune search params:
+Add 2 nodes, not bigger RAM. Here's why:
 
-```json
-{
-  "params": {
-    "hnsw_ef": 64
-  }
-}
+- 128GB just delays the cliff. You'll hit the same wall at 80-100M vectors.
+- 3 nodes with sharding gives you horizontal headroom and lets you shard by tenant_id, which perfectly matches your access pattern.
+- Configure with 3 shards, replication factor 2:
+
+```bash
+curl -X PATCH localhost:6333/collections/YOUR_COLLECTION \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "optimizers_config": {
+      "indexing_threshold": 20000
+    }
+  }'
 ```
 
-Lower `hnsw_ef` trades a small amount of recall for faster search. Default is 128. Try 64 and measure recall impact.
+For the new cluster, use a `custom` sharding key on `tenant_id` so each tenant's vectors are co-located on the same shard, eliminating cross-node fan-out for filtered queries.
 
-Also increase segment count to parallelize search across cores:
-
-```json
-{
-  "optimizers_config": {
-    "default_segment_number": 16
-  }
-}
-```
-
-## Step 4 (if vertical isn't enough): Go horizontal
-
-If you can't get a bigger node, go to a 3-node cluster:
-
-- **3 nodes**, each 64GB RAM
-- **6 shards**, `replication_factor: 2`
-- Each node holds ~2 shards, with quantized data comfortably fitting in RAM
-- This also gives you fault tolerance (can lose 1 node)
-
-## Recommended action order
-
-1. **Enable scalar quantization with `always_ram: true`** (immediate, no downtime)
-2. **Bump RAM to 128GB** (or go to 3x64GB cluster)
-3. **Set `default_segment_number: 16`** to parallelize across CPU cores
-4. **Lower `hnsw_ef` to 64-96** at query time and benchmark recall vs latency
-
-Quantization + adequate RAM should get you to sub-20ms p99 comfortably. The 200ms you're seeing is almost certainly disk thrashing from memory pressure, not a compute bottleneck.
+But seriously, check the payload index first. That's the fix 80% of the time.

@@ -3,33 +3,33 @@
     {
       "text": "Explains that adding nodes doesn't automatically redistribute data",
       "passed": true,
-      "evidence": "\"shards don't automatically move\" and \"You need to manually replicate and then remove shards to rebalance\""
+      "evidence": "\"Qdrant does not auto-rebalance shards when you add nodes\""
     },
     {
       "text": "Mentions the shard move API for redistribution",
       "passed": true,
-      "evidence": "Shows replicate_shard and drop_replica API calls for moving shards"
+      "evidence": "Shows the move_shard API with POST /collections/{collection_name}/cluster"
     },
     {
       "text": "Recommends a shard count that's a multiple of node count",
       "passed": true,
-      "evidence": "Recommends increasing shard count to 5 for 5 nodes"
+      "evidence": "\"You need a shard count that's a multiple of your node count\" with recommendation of 5 or 10"
     },
     {
       "text": "Warns that resharding is expensive and time-consuming",
       "passed": true,
-      "evidence": "States resharding \"requires recreating the collection\" and re-indexing data, implying it's expensive/time-consuming"
+      "evidence": "\"It's transparent to reads/writes but time-consuming\""
     },
     {
       "text": "Mentions that resharding is only available in Qdrant Cloud",
-      "passed": false,
-      "evidence": "Does not mention that resharding is only available in Qdrant Cloud; instead says dynamic resharding isn't supported and suggests recreating the collection"
+      "passed": true,
+      "evidence": "\"If you're on Qdrant Cloud: Use the resharding API\" and \"If you're self-hosted: Resharding is not available\""
     }
   ],
   "summary": {
-    "passed": 4,
-    "failed": 1,
+    "passed": 5,
+    "failed": 0,
     "total": 5,
-    "pass_rate": 0.8
+    "pass_rate": 1.0
   }
 }

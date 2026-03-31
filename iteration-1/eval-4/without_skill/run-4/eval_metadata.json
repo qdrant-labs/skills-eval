@@ -1,7 +1,7 @@
 {
   "eval_id": 4,
   "eval_name": "eval-4",
-  "prompt": "our qdrant cluster has 3 nodes with 2 shards and we want to add 2 more nodes for capacity. but after adding the nodes the data is still on the original nodes. how do we redistribute?",
+  "prompt": "we added 2 nodes to our 3-node qdrant cluster expecting it to automatically rebalance but nothing happened. the collection has 2 shards and all the data is still on the original nodes. the new nodes show 0 shards in the cluster info endpoint. how do we get the data distributed evenly and should we increase the shard count too?",
   "assertions": [
     "Explains that adding nodes doesn't automatically redistribute data",
     "Mentions the shard move API for redistribution",

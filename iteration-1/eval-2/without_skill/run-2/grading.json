@@ -3,27 +3,27 @@
     {
       "text": "Recommends against one collection per tenant",
       "passed": true,
-      "evidence": "States 5,000 collections is \"well past the practical limit\" and recommends shared collection instead"
+      "evidence": "Explicitly states collection-per-tenant has fixed overhead per collection that dominates memory at 800+ collections"
     },
     {
       "text": "Suggests payload partitioning as the primary approach",
       "passed": true,
-      "evidence": "Primary recommendation is \"shared collection with payload partitioning\""
+      "evidence": "Primary recommendation is single collection with indexed tenant_id field for payload-based partitioning"
     },
     {
       "text": "Mentions is_tenant=true for the tenant index",
       "passed": true,
-      "evidence": "Explicitly shows `\"is_tenant\": true` in the index creation and explains its purpose"
+      "evidence": "Dedicates a section to enabling is_tenant: true on the tenant_id keyword index"
     },
     {
       "text": "References the multitenancy documentation",
       "passed": false,
-      "evidence": "No reference or link to multitenancy documentation"
+      "evidence": "No reference or link to Qdrant's multitenancy documentation"
     },
     {
       "text": "Mentions that collection-per-tenant doesn't scale past a few hundred",
       "passed": true,
-      "evidence": "States practical limit is \"a few hundred\" collections"
+      "evidence": "States \"At 800+ collections, the fixed overhead per collection dominates memory\" implying it doesn't scale past a few hundred"
     }
   ],
   "summary": {

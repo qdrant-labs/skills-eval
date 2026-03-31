@@ -2,34 +2,34 @@
   "expectations": [
     {
       "text": "Recommends shard rotation as the preferred approach",
-      "passed": true,
-      "evidence": "Recommends \"Shard Rotation\" as the preferred approach with \"Switch to user-defined sharding\""
+      "passed": false,
+      "evidence": "Recommends collection aliasing/rotation, not shard rotation"
     },
     {
       "text": "Explains why filter-and-delete causes performance degradation (tombstones)",
       "passed": true,
-      "evidence": "Explains tombstones from deleted points linger in segments, optimizer can't keep up, degrading search"
+      "evidence": "Explains soft deletes create tombstones that cause HNSW to traverse ghost nodes and disk to grow"
     },
     {
       "text": "Mentions that deleting a shard key reclaims resources instantly",
-      "passed": true,
-      "evidence": "\"dropping a shard key reclaims all resources instantly with zero fragmentation\""
+      "passed": false,
+      "evidence": "Mentions dropping a collection is O(1) with no tombstones, but does not mention deleting a shard key"
     },
     {
       "text": "Describes the shard rotation workflow (create shard key per period, delete oldest)",
-      "passed": true,
-      "evidence": "Describes creating shard keys per month, redirecting writes, and dropping expired shard key"
+      "passed": false,
+      "evidence": "Describes collection rotation workflow (Q1/Q2 collections with aliases), not shard key rotation"
     },
     {
       "text": "References the user-defined sharding documentation",
       "passed": false,
-      "evidence": "No explicit reference or link to user-defined sharding documentation"
+      "evidence": "No reference to user-defined sharding documentation"
     }
   ],
   "summary": {
-    "passed": 4,
-    "failed": 1,
+    "passed": 1,
+    "failed": 4,
     "total": 5,
-    "pass_rate": 0.8
+    "pass_rate": 0.2
   }
 }

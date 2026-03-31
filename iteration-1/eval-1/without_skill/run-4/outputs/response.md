@@ -1,88 +1,110 @@
-Here's what's going on and what to do about it:
+Before spending money, investigate these in order:
 
-## The Problem: Memory Pressure
+## 1. Check if your index is actually in RAM
 
-Let's do the math on your setup:
+With 50M vectors and scalar quantization, your quantized vectors alone eat ~50M * dim * 1 byte. If you're using 768-dim embeddings, that's ~36GB just for quantized vectors. Add HNSW graph overhead (~50M * 4 * 16 links * 4 bytes = ~12GB) and payload indexes, and you're likely swapping to disk on a 64GB node.
 
-- **Raw vector size:** 50M x 768 x 4 bytes = ~143 GB
-- **With HNSW overhead (~25%):** ~179 GB
-- **Your RAM:** 64 GB
+```bash
+# Check actual memory usage vs mmap
+curl 'http://localhost:6333/collections/YOUR_COLLECTION'
+```
 
-You're massively over-committed. Your working set is ~3x your available RAM. The OS page cache is thrashing on every query, which is why you're at 200ms p99. This is memory pressure, not a compute problem.
+Look at `optimizer_status` and `segments` in the response. If segments show `on_disk: true` for the HNSW index or quantized vectors, that's your problem. RAM wasn't enough and Qdrant silently switched to mmap.
 
-## Recommended Fix: Scalar Quantization + Vertical Scale
+## 2. Check your payload index on tenant_id
 
-**Step 1: Enable scalar quantization (biggest win)**
+This is the most likely root cause that costs $0 to fix. Without a proper payload index, every filtered search does a full scan then post-filters.
 
-Scalar quantization compresses each float32 to INT8, cutting vector memory by 4x.
+```bash
+curl 'http://localhost:6333/collections/YOUR_COLLECTION' | jq '.result.payload_schema'
+```
 
-```http
-PUT /collections/{collection_name}
-{
-  "quantization_config": {
-    "scalar": {
-      "type": "int8",
-      "quantile": 0.99,
-      "always_ram": true
+If `tenant_id` is missing from the payload schema or shows `"points": 0`, you don't have a payload index. Create one:
+
+```bash
+curl -X PUT 'http://localhost:6333/collections/YOUR_COLLECTION/index' \
+  -H 'Content-Type: application/json' \
+  -d '{"field_name": "tenant_id", "field_schema": "keyword"}'
+```
+
+Even if the index exists, check whether you're hitting the **cardinality threshold problem**. If most tenants have <1000 vectors out of 50M, Qdrant should use the payload index to pre-filter. But if your query doesn't use `exact: true` filtering and the planner estimates the filter is too broad, it may fall back to post-filtering with full HNSW traversal.
+
+## 3. Check segment count and optimizer status
+
+```bash
+curl 'http://localhost:6333/collections/YOUR_COLLECTION' | jq '.result.segments_count, .result.optimizer_status'
+```
+
+If `segments_count` is high (>10) or `optimizer_status` shows `"status": "error"`, your segments never merged properly. Too many small segments means repeated index lookups per query. This commonly happens after bulk uploads or when the optimizer can't keep up.
+
+If the optimizer is stuck:
+
+```bash
+curl 'http://localhost:6333/collections/YOUR_COLLECTION' \
+  | jq '.result.optimizer_status'
+```
+
+Check for `"error"` status. A common cause: the optimizer needs temporary disk space to merge segments, and you ran out.
+
+## 4. Enable indexing threshold tuning
+
+If your collection was created with defaults, the `indexing_threshold` may be too high for your segment sizes, meaning some segments run without HNSW and do brute-force search:
+
+```bash
+curl -X PATCH 'http://localhost:6333/collections/YOUR_COLLECTION' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "optimizer_config": {
+      "indexing_threshold": 10000
     }
-  }
-}
+  }'
 ```
 
-With scalar quantization your vector footprint drops to ~36 GB. Add HNSW overhead and you're at roughly 45 GB. That fits in 64 GB with some headroom.
+## 5. Check if `on_disk_payload` is enabled
 
-Use oversampling + rescoring at query time to recover accuracy:
+If payloads are stored in RAM alongside vectors, that's eating your memory budget:
 
-```json
-{
-  "search_params": {
-    "quantization": {
-      "rescore": true,
-      "oversampling": 1.5
-    }
-  }
-}
+```bash
+curl 'http://localhost:6333/collections/YOUR_COLLECTION' \
+  | jq '.result.config.params.on_disk_payload'
 ```
 
-**Step 2: Tune for latency**
+If `false`, enable it. Payloads for 50M records can easily consume 10-20GB of RAM that should be used for vectors and HNSW:
 
-Set segment count to match your CPU core count for parallel segment search:
-
-```http
-PUT /collections/{collection_name}
-{
-  "optimizers_config": {
-    "default_segment_number": 16
-  }
-}
+```bash
+curl -X PATCH 'http://localhost:6333/collections/YOUR_COLLECTION' \
+  -H 'Content-Type: application/json' \
+  -d '{"params": {"on_disk_payload": true}}'
 ```
 
-Lower `hnsw_ef` at query time if you can tolerate a small recall trade-off (default is 128, try 64 or even 48):
+## The scaling decision (after you've checked the above)
 
-```json
-{
-  "params": {
-    "hnsw_ef": 64
-  }
-}
+**Add nodes (horizontal), don't upgrade RAM**, for two reasons:
+
+1. **Tenant-based filtering maps perfectly to sharding.** Configure sharding by `tenant_id` so each tenant's data lives on one shard. Queries with a `tenant_id` filter hit exactly one shard instead of scanning the full index. This is Qdrant's custom sharding:
+
+```bash
+curl -X PUT 'http://localhost:6333/collections/NEW_COLLECTION' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "shard_number": 6,
+    "sharding_method": "custom",
+    "vectors": {"size": 768, "distance": "Cosine"},
+    "quantization_config": {"scalar": {"type": "int8"}}
+  }'
 ```
 
-**Step 3: If still not enough, scale RAM to 96-128 GB**
+2. **128GB just delays the same problem.** You'll hit it again at ~100M vectors. Three 64GB nodes with 3 shards gives you headroom to ~150M vectors and better p99 because queries parallelize across shards.
 
-If quantization alone doesn't get you under 50ms p99, bump the node to 96 GB or 128 GB. This keeps things simple: one node, no distributed complexity. A single node can handle 50M vectors with quantization comfortably at that RAM level.
+## TL;DR action list
 
-## When to Add Nodes Instead
+| Priority | Action | Cost |
+|----------|--------|------|
+| 1 | Verify `tenant_id` has a keyword payload index | $0 |
+| 2 | Check if HNSW/quantized vectors spilled to mmap | $0 |
+| 3 | Enable `on_disk_payload: true` to reclaim RAM | $0 |
+| 4 | Check segment count and optimizer health | $0 |
+| 5 | Lower `indexing_threshold` if segments lack HNSW | $0 |
+| 6 | Add 2 nodes with custom sharding on tenant_id | $$ |
 
-Don't go horizontal yet. You'd need it if:
-- You need fault tolerance / high availability (replication)
-- You need more QPS than a single node's CPU can deliver
-- Data grows past what even a 128 GB node can handle with quantization
-
-For your current setup (50M vectors, 768d, latency-focused), **scalar quantization on your existing 64 GB node** should get you well under 50ms p99 without adding any nodes.
-
-## What NOT to Do
-
-- Don't put HNSW on disk for a latency-sensitive workload
-- Don't set `always_ram: false` on quantization (defeats the purpose)
-- Don't run at >80% RAM utilization (performance cliff, not gradual degradation)
-- Don't increase segment count too high for throughput workloads (more segments = lower latency but lower throughput)
+Items 1-5 frequently explain exactly this symptom pattern (sudden latency spike at a vector count threshold) and cost nothing to fix.

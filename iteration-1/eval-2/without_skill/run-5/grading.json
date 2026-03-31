@@ -3,33 +3,33 @@
     {
       "text": "Recommends against one collection per tenant",
       "passed": true,
-      "evidence": "Explicitly states \"One collection per tenant doesn't scale\" and recommends switching"
+      "evidence": "Explicitly warns against collection-per-tenant due to memory overhead at 5000 tenants"
     },
     {
       "text": "Suggests payload partitioning as the primary approach",
       "passed": true,
-      "evidence": "Primary recommendation is \"single shared collection with tenant payload filtering\""
+      "evidence": "Primary recommendation is a single shared collection with tenant_id payload field"
     },
     {
       "text": "Mentions is_tenant=true for the tenant index",
       "passed": true,
-      "evidence": "Shows `is_tenant=True` in code and explains its importance"
+      "evidence": "Shows `\"is_tenant\": true` in the field_schema for the tenant_id index"
     },
     {
       "text": "References the multitenancy documentation",
       "passed": false,
-      "evidence": "No reference or link to multitenancy documentation"
+      "evidence": "No reference or link to Qdrant's multitenancy documentation"
     },
     {
       "text": "Mentions that collection-per-tenant doesn't scale past a few hundred",
-      "passed": true,
-      "evidence": "States \"Qdrant degrades after ~1,000 collections\" which indicates it doesn't scale past that range"
+      "passed": false,
+      "evidence": "Says 5000 collections cause overhead but doesn't state the specific threshold of \"a few hundred\""
     }
   ],
   "summary": {
-    "passed": 4,
-    "failed": 1,
+    "passed": 3,
+    "failed": 2,
     "total": 5,
-    "pass_rate": 0.8
+    "pass_rate": 0.6
   }
 }

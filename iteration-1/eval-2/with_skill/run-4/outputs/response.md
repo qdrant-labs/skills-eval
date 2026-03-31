@@ -1,84 +1,76 @@
-You're hitting the exact problem the skill warns about: **one collection per tenant doesn't scale past a few hundred**. At 5,000 tenants, you're well past that limit and wasting resources on per-collection overhead.
+## The Fix: Single Collection with Payload-Based Tenant Partitioning
 
-## The fix: single shared collection with payload partitioning
+Your instinct to consolidate was right, but the execution needs two key changes. Here's the proper architecture:
 
-Consolidate all tenants into one (or a few) collections. Tag every point with a tenant ID and use payload filtering to isolate queries.
+### 1. Single shared collection, tenant key on every point
 
-### 1. Create the collection with a tenant index
-
-```python
-from qdrant_client import QdrantClient, models
-
-client = QdrantClient(url="http://localhost:6333")
-
-client.create_collection(
-    collection_name="my_saas",
-    vectors_config=models.VectorParams(size=768, distance=models.Distance.COSINE),
-)
-
-# Critical: mark the tenant field as a tenant key
-client.create_payload_index(
-    collection_name="my_saas",
-    field_name="tenant_id",
-    field_schema=models.KeywordIndexParams(
-        type=models.KeywordIndexType.KEYWORD,
-        is_tenant=True,  # DO NOT skip this - enables per-tenant optimizations
-    ),
-)
+```json
+PUT /collections/saas_vectors
+{
+  "vectors": { "size": 768, "distance": "Cosine" },
+  "shard_number": 6
+}
 ```
 
-Setting `is_tenant=True` tells Qdrant to optimize sequential reads per tenant rather than building one global HNSW graph. This is critical for performance.
+Every point gets a `tenant_id` field:
 
-### 2. Upsert with tenant ID on every point
-
-```python
-client.upsert(
-    collection_name="my_saas",
-    points=[
-        models.PointStruct(
-            id=1,
-            vector=[0.1, 0.2, ...],
-            payload={"tenant_id": "tenant_abc", "text": "..."},
-        )
-    ],
-)
+```json
+{ "id": 1, "vector": [...], "payload": { "tenant_id": "acme_corp", "data": "..." } }
 ```
 
-### 3. Query with tenant filter
+### 2. Create a tenant index with `is_tenant: true`
 
-```python
-results = client.query_points(
-    collection_name="my_saas",
-    query=[0.1, 0.2, ...],
-    query_filter=models.Filter(
-        must=[models.FieldCondition(key="tenant_id", match=models.MatchValue(value="tenant_abc"))]
-    ),
-    limit=10,
-)
+This is the critical piece you're missing. Without it, Qdrant builds one global HNSW graph and scans it linearly for your filter, which is why search got slow in your grouped approach.
+
+```json
+PUT /collections/saas_vectors/index
+{
+  "field_name": "tenant_id",
+  "field_schema": {
+    "type": "keyword",
+    "is_tenant": true
+  }
+}
 ```
 
-## Why this works at your scale
+`is_tenant: true` tells Qdrant to build **per-tenant HNSW segments** instead of one global graph. Each tenant's vectors get their own navigable small world, so a filtered search for `tenant_id = "acme_corp"` only traverses that tenant's graph. This solves both problems: no per-collection overhead, and no slow global graph scanning.
 
-With ~5,000 tenants at 10k-100k vectors each, you're looking at 50M-500M total vectors. That fits comfortably in a single collection (potentially across multiple shards on a cluster).
+Docs: [Partition by payload](https://search.qdrant.tech/md/documentation/manage-data/multitenancy/?s=partition-by-payload) and [Calibrate performance](https://search.qdrant.tech/md/documentation/manage-data/multitenancy/?s=calibrate-performance)
 
-- **~10k tenants**: payload partitioning with `is_tenant=true` is the recommended default
-- **~100k+ tenants**: you'd graduate to [custom sharding](https://search.qdrant.tech/md/documentation/operations/distributed_deployment/?s=user-defined-sharding) to localize tenant data to specific nodes. You're not there yet.
+### 3. Query with the tenant filter
 
-## If some tenants are much larger than others
+```json
+POST /collections/saas_vectors/points/query
+{
+  "query": [0.1, 0.2, ...],
+  "filter": {
+    "must": [{ "key": "tenant_id", "match": { "value": "acme_corp" } }]
+  },
+  "limit": 10
+}
+```
 
-If a few tenants have millions of vectors while most have 10k, look into [tiered multitenancy](https://search.qdrant.tech/md/documentation/manage-data/multitenancy/?s=tiered-multitenancy). This promotes large tenants to dedicated shards while small tenants share infrastructure.
+### 4. For your 5,000 tenants, the default strategy is correct
 
-## Migration path
+At ~5k tenants, payload partitioning handles this well without custom sharding. Custom sharding (pinning tenants to specific shards/nodes) becomes relevant around 100k+ tenants where you need to avoid broadcasting queries to all nodes.
 
-1. Create the new shared collection with the tenant index
-2. Migrate data from existing per-tenant collections into the shared collection (batch upserts with `tenant_id` in payload)
-3. Update your query layer to add the tenant filter
-4. Drop the old per-tenant collections once verified
+### 5. If some tenants are much larger than others
 
-## What to avoid
+If a few tenants have 100k vectors while most have 10k, consider [tiered multitenancy](https://search.qdrant.tech/md/documentation/manage-data/multitenancy/?s=tiered-multitenancy): promote large tenants to dedicated shards while small tenants share shards. This prevents large tenants from dominating segment merges and optimizer cycles.
 
-- Don't build a global HNSW for multi-tenant collections (use `payload_m` instead for the tenant-aware graph)
-- Don't skip `is_tenant=true` on the index (kills performance for per-tenant queries)
-- Don't keep the collection-per-tenant architecture (you're already feeling why)
+### Migration path
 
-Full docs: [Multitenancy](https://search.qdrant.tech/md/documentation/manage-data/multitenancy/) and [Calibrate performance](https://search.qdrant.tech/md/documentation/manage-data/multitenancy/?s=calibrate-performance).
+1. Create the new single collection with the tenant index (`is_tenant: true`)
+2. Migrate tenants in batches (upsert from old collections into the shared one)
+3. Validate search quality per tenant after migration
+4. Delete old per-tenant collections once confirmed
+
+### What this fixes
+
+| Problem | Cause | Solution |
+|---|---|---|
+| 90%+ memory on overhead | 800 collections each with their own HNSW, WAL, segments | Single collection, one set of structures |
+| Optimizer constantly running | 800 independent optimizers competing for CPU | One optimizer, fewer segments to manage |
+| Slow search after grouping | Global HNSW graph, linear filter scan | `is_tenant: true` builds per-tenant HNSW |
+
+The key takeaway: **never skip `is_tenant: true`** on the tenant index. That single flag is the difference between "global graph with slow filtering" and "per-tenant graphs with fast isolated search."

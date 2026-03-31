@@ -1,15 +1,33 @@
-You're about 3.3x short of your target. Let me break down what's happening and the tuning path.
+## What's going wrong
 
-## Sizing reality check
+You're tuning in the wrong direction. Both changes you made hurt throughput:
 
-20M vectors × 384 dims × 4 bytes = ~28.8GB just for raw vectors. With 32GB RAM, you're nearly RAM-bound before accounting for indexes, payloads, and OS overhead. This is your biggest bottleneck.
+1. **Increasing `hnsw_ef`** increases search accuracy but makes each query do more work, reducing QPS. It's a latency/accuracy knob, not a throughput knob.
 
-## Step 1: Enable quantization (biggest win)
+2. **16 segments** is way too many. Each query must search every segment independently, so more segments = more overhead per query. For throughput, you want **fewer, larger segments** (e.g., `default_segment_number: 2`). [Maximizing throughput docs](https://search.qdrant.tech/md/documentation/operations/optimize/?s=maximizing-throughput)
 
-Scalar quantization cuts vector memory by 4x (28.8GB → ~7.2GB), freeing RAM for OS cache and HNSW indexes.
+## Step 1: Fix the config
 
-```http
-PUT /collections/{name}
+```json
+{
+  "optimizers_config": {
+    "default_segment_number": 2
+  },
+  "hnsw_config": {
+    "ef": 64
+  }
+}
+```
+
+Drop `hnsw_ef` back to something reasonable (64-128). Only increase it if you need higher recall, understanding it costs QPS.
+
+## Step 2: Enable quantization
+
+Your dataset is ~20M x 384 dims x 4 bytes = ~29GB raw vectors, which barely fits in 32GB RAM (leaving almost nothing for the OS, indexes, or payload). You're almost certainly hitting disk I/O.
+
+Enable **scalar quantization** with `always_ram: true` to cut vector memory by ~4x:
+
+```json
 {
   "quantization_config": {
     "scalar": {
@@ -20,48 +38,20 @@ PUT /collections/{name}
 }
 ```
 
-Setting `always_ram: true` keeps quantized vectors in memory and avoids disk IO on every search. This alone should dramatically improve throughput. [Quantization docs](https://search.qdrant.tech/md/documentation/manage-data/quantization/)
+This drops vector RAM usage to ~7-8GB, keeping everything in memory and eliminating disk bottleneck. [Quantization docs](https://search.qdrant.tech/md/documentation/manage-data/quantization/)
 
-## Step 2: Reduce segment count
+## Step 3: Use batch search
 
-Fewer, larger segments reduce per-query overhead. Set to 2 segments for a throughput workload:
+If you're sending 500 individual search requests, switch to the **batch search API** to amortize per-request overhead. [Batch search docs](https://search.qdrant.tech/md/documentation/search/search/?s=batch-search-api)
 
-```http
-PUT /collections/{name}
-{
-  "optimizers_config": {
-    "default_segment_number": 2
-  }
-}
-```
+## Step 4: Limit optimizer CPU budget
 
-[Maximizing throughput docs](https://search.qdrant.tech/md/documentation/operations/optimize/?s=maximizing-throughput)
+Set `optimizer_cpu_budget: 2` so indexing only uses 2 of your 8 cores, reserving 6 for queries. This prevents background optimization from stealing CPU during search. [Low latency search docs](https://search.qdrant.tech/md/documentation/search/low-latency-search/)
 
-## Step 3: Limit optimizer CPU budget
+## Will this get you to 500 QPS?
 
-Reserve most CPUs for serving queries. On 8 cores, cap indexing at 2:
+Steps 1-4 on a single 8-core node should get you a significant jump from 150. Whether it hits 500 depends on your query complexity (filters, rescoring, etc.).
 
-```yaml
-# config.yaml
-optimizer_cpu_budget: 2
-```
+If you're still short after these changes, you need **horizontal scaling with read replicas**. Set `replication_factor: 2` or `3` across multiple nodes, each replica adds independent query capacity. [Replication docs](https://search.qdrant.tech/md/documentation/operations/distributed_deployment/?s=replication)
 
-This leaves 6 cores for query processing. [Low latency search docs](https://search.qdrant.tech/md/documentation/search/low-latency-search/)
-
-## Step 4: Use batch search API
-
-If your clients send individual requests, switch to batch search to amortize overhead per query. [Batch search docs](https://search.qdrant.tech/md/documentation/search/search/?s=batch-search-api)
-
-## Step 5: If still short, add a read replica
-
-After tuning, if you're at ~250-300 QPS but not 500, add one replica node with `replication_factor: 2`. Each replica roughly doubles read capacity. [Replication docs](https://search.qdrant.tech/md/documentation/operations/distributed_deployment/?s=replication)
-
-## Recommended order
-
-1. **Quantization + always_ram** (likely gets you from 150 → 300+ QPS)
-2. **Segment count = 2** (incremental gain)
-3. **optimizer_cpu_budget: 2** (stops indexing from stealing query CPUs)
-4. **Batch search** (client-side change, reduces overhead)
-5. **Read replica** (if the above doesn't reach 500)
-
-The core issue is that at 32GB RAM with 28.8GB of raw vectors, you're thrashing disk. Quantization fixes that. Do that first and re-measure before adding nodes.
+With 2 replicas + the tuning above, 500 QPS on this dataset size is realistic.

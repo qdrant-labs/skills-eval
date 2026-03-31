@@ -1,18 +1,15 @@
-## Stop creating one collection per tenant
+## The Fix: Single Collection with Payload-Based Tenant Partitioning
 
-You've hit the exact scaling wall the docs warn about. One collection per tenant doesn't scale past a few hundred, wastes resources (each collection maintains its own HNSW graph, WAL, optimizer threads), and you're already feeling the pain at 5000.
+Your experience matches exactly what the docs warn about: collection-per-tenant doesn't scale past a few hundred. Each collection carries its own HNSW graph, WAL, optimizer queue, and metadata overhead, which is why memory exploded at 800.
 
-## Recommended architecture: single shared collection with payload partitioning
+Your shared-collection attempt failed because you built a global HNSW graph. That's the second trap. Here's the correct approach:
 
-Migrate all tenants into **one collection** (or a small number of collections) and use a `tenant_id` payload field to partition data.
+### 1. Single collection, tenant key as indexed payload
 
-### Setup
+Create one collection. Add a `tenant_id` field to every point and mark it as a tenant index:
 
-1. **Create a single collection** with your vector config as normal.
-
-2. **Add a tenant index with `is_tenant: true`**:
 ```json
-PUT /collections/{collection}/index
+PUT /collections/{collection_name}/index
 {
   "field_name": "tenant_id",
   "field_schema": {
@@ -21,53 +18,48 @@ PUT /collections/{collection}/index
   }
 }
 ```
-This is critical. Without `is_tenant: true`, queries do sequential scans across all tenant data instead of jumping directly to the right partition.
 
-3. **Every upsert includes the tenant_id**:
+The `is_tenant: true` flag is critical. Without it, Qdrant does sequential scans within the tenant partition, which is what made your shared collection slow.
+
+### 2. Use `payload_m` instead of global HNSW
+
+This is what fixes the "search got really slow" problem. When `is_tenant` is set, Qdrant builds per-tenant HNSW subgraphs using the `payload_m` parameter instead of one giant global graph. Configure it at collection creation:
+
 ```json
+PUT /collections/{collection_name}
 {
-  "id": 1,
-  "vector": [0.1, 0.2, ...],
-  "payload": {
-    "tenant_id": "customer_abc"
+  "vectors": { "size": 768, "distance": "Cosine" },
+  "hnsw_config": {
+    "payload_m": 16,
+    "m": 0
   }
 }
 ```
 
-4. **Every query filters by tenant_id**:
-```json
-POST /collections/{collection}/points/query
-{
-  "query": [0.1, 0.2, ...],
-  "filter": {
-    "must": [{ "key": "tenant_id", "match": { "value": "customer_abc" } }]
-  }
-}
-```
+Setting `m: 0` disables the global graph entirely (saves memory). `payload_m: 16` builds per-tenant graphs. Each tenant's searches only traverse their own subgraph.
 
-### Why this works at your scale
+### 3. At 5000 tenants, payload partitioning is the right tier
 
-With ~5000 tenants and 10k-100k vectors each, you're looking at 50M-500M total vectors. That fits comfortably in a single collection (potentially across a few nodes). The `is_tenant` index ensures each query only touches that tenant's data, so performance stays constant regardless of total collection size.
+Per the scaling guidance:
+- ~10k tenants: payload filtering with `is_tenant` (you're here)
+- ~100k+ tenants: add [custom sharding](https://search.qdrant.tech/md/documentation/operations/distributed_deployment/?s=user-defined-sharding) to localize tenants to specific nodes
+- Unevenly sized tenants: [tiered multitenancy](https://search.qdrant.tech/md/documentation/manage-data/multitenancy/?s=tiered-multitenancy) to promote large tenants to dedicated shards
 
-### Performance calibration
+### 4. If some tenants have 100k vectors while others have 10k
 
-For tenants with ~10k-100k vectors, tune HNSW for filtered search:
-- Set `payload_m` in the HNSW config instead of relying on the global graph. This builds per-tenant graph connections that are much more efficient for filtered queries.
-- Read: [Calibrate performance](https://search.qdrant.tech/md/documentation/manage-data/multitenancy/?s=calibrate-performance)
+That 10x size variance means your large tenants will benefit from dedicated shards. Use tiered multitenancy: keep the ~4500 small tenants on shared shards with payload filtering, and promote the ~500 largest tenants to dedicated shards via custom shard keys.
 
-### If you later grow past ~100k tenants
+### Migration path
 
-At that point, switch to [custom sharding](https://search.qdrant.tech/md/documentation/operations/distributed_deployment/?s=user-defined-sharding) to assign tenants to specific shards by tenant ID hash. This localizes tenant requests to specific nodes instead of broadcasting to all nodes.
+1. Create the new single collection with `payload_m` and `is_tenant` config
+2. Migrate tenants in batches (upsert points with `tenant_id` payload)
+3. Verify search quality per tenant
+4. Drop old per-tenant collections one by one
 
-### If some tenants grow much larger than others
+### Docs
 
-Use [tiered multitenancy](https://search.qdrant.tech/md/documentation/manage-data/multitenancy/?s=tiered-multitenancy) to promote large tenants to dedicated shards while small tenants stay on shared infrastructure.
-
-## Migration plan
-
-1. Create the new shared collection with the tenant index
-2. Migrate tenants in batches (upsert with `tenant_id` payload)
-3. Validate search quality per tenant after migration
-4. Delete old per-tenant collections once verified
-
-Full multitenancy guide: [Multitenancy](https://search.qdrant.tech/md/documentation/manage-data/multitenancy/)
+- [Multitenancy overview](https://search.qdrant.tech/md/documentation/manage-data/multitenancy/)
+- [Partition by payload](https://search.qdrant.tech/md/documentation/manage-data/multitenancy/?s=partition-by-payload)
+- [Calibrate performance](https://search.qdrant.tech/md/documentation/manage-data/multitenancy/?s=calibrate-performance)
+- [Tiered multitenancy](https://search.qdrant.tech/md/documentation/manage-data/multitenancy/?s=tiered-multitenancy)
+- [Custom sharding](https://search.qdrant.tech/md/documentation/operations/distributed_deployment/?s=user-defined-sharding)

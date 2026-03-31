@@ -1,33 +1,59 @@
-Here's what's going on and what to do about it.
+Before spending money, investigate these in order. The jump from 30ms to 800ms at 50M vectors with scalar quantization on a 64GB node points to a few likely culprits.
 
-## The Problem: Memory Pressure
+## 1. Check if vectors spilled out of RAM
 
-50M vectors at 768 dimensions = ~150GB of raw vector data (float32). Your 64GB node can't hold the working set in RAM, so the OS is constantly evicting pages from cache. That's your 200ms p99.
+Scalar quantization at 50M vectors with, say, 768 dimensions = ~50M * 768 * 1 byte (SQ) = ~36GB just for quantized vectors. Add payload indices, HNSW graph (~50M * 36 links * 8 bytes = ~14GB), and overhead, and you're likely exceeding 64GB. The HNSW graph or quantized vectors are now being read from disk.
 
-## Step 1: Enable Scalar Quantization (try this first)
-
-Scalar quantization compresses vectors 4x (float32 to uint8), bringing your vector footprint from ~150GB down to ~37GB. That fits in 64GB with room for HNSW graph and payload indexes.
-
-```http
-PUT /collections/{collection_name}
-{
-  "quantization_config": {
-    "scalar": {
-      "type": "int8",
-      "quantile": 0.99,
-      "always_ram": true
-    }
-  }
-}
+**Verify this first:**
+```bash
+# Check Qdrant telemetry
+curl -s localhost:6333/telemetry | jq '.result.collections'
 ```
 
-Then search with oversampling + rescore to recover accuracy:
+Look at `optimizer_status` and whether segments show `on_disk` for vectors. Also check system memory:
+```bash
+free -h
+# or on the Qdrant metrics endpoint
+curl -s localhost:6333/metrics | grep resident_memory
+```
+
+If RSS is at or near 64GB, that's your answer. No amount of nodes helps if the problem is disk paging.
+
+## 2. Check your payload index on tenant_id
+
+This is the most commonly missed issue. Without a proper index, every filtered search does a full scan.
+
+```bash
+curl -s localhost:6333/collections/YOUR_COLLECTION | jq '.result.payload_schema'
+```
+
+You need to see `tenant_id` with `"points": N` confirming it's indexed. If it's not indexed:
+
+```bash
+curl -X PUT localhost:6333/collections/YOUR_COLLECTION/index \
+  -H 'content-type: application/json' \
+  -d '{"field_name": "tenant_id", "field_schema": "keyword"}'
+```
+
+Even if it IS indexed, check the cardinality. If you have thousands of tenants with ~5K-50K vectors each, the indexed filter path is fine. If you have 5 tenants with 10M vectors each, the filter does more work and you should consider **tenant isolation via sharding** instead.
+
+## 3. Check if the optimizer is stuck or running
+
+A background merge/indexing operation can tank latency. This is especially common right after crossing a threshold where segments need rebalancing.
+
+```bash
+curl -s localhost:6333/collections/YOUR_COLLECTION | jq '.result.optimizer_status'
+```
+
+If it shows `"status": "indexing"`, your latency spike may be transient. Wait for it to finish and re-measure. Also check segment count. If you have dozens of small segments, the optimizer is behind.
+
+## 4. Check your quantization config
+
+Scalar quantization helps, but confirm you're actually searching against quantized vectors in RAM with full vectors on disk (not loading full vectors for every search):
 
 ```json
 {
-  "vector": [...],
-  "limit": 10,
-  "params": {
+  "search_params": {
     "quantization": {
       "rescore": true,
       "oversampling": 1.5
@@ -36,53 +62,20 @@ Then search with oversampling + rescore to recover accuracy:
 }
 ```
 
-## Step 2: Tune HNSW and Segments for Latency
+If `rescore` is pulling full (non-quantized) vectors from disk for every candidate, and those vectors are on disk, that's your 800ms. Try setting `oversampling` to `1.0` and `rescore: false` as a test. If latency drops dramatically, disk reads for rescoring are the bottleneck.
 
-Since you're optimizing for latency (not throughput), increase segment count to parallelize search across CPU cores:
+## 5. Evaluate indexed_only for filtered search
 
-```json
-{
-  "optimizers_config": {
-    "default_segment_number": 16
-  }
-}
-```
+For tenant-filtered queries, set `indexed_only: true` in search params to avoid scanning non-indexed segments entirely. This trades recall on recently inserted (not yet indexed) points for latency stability.
 
-Lower `hnsw_ef` at query time to trade a small amount of recall for speed:
+## The scaling decision (after investigation)
 
-```json
-{
-  "params": {
-    "hnsw_ef": 64
-  }
-}
-```
+| Scenario | Fix |
+|---|---|
+| RAM exhausted, single-tenant or low cardinality | Upgrade to 128GB. Adding nodes won't help if HNSW graph doesn't fit in RAM per-shard. |
+| RAM exhausted, high tenant cardinality | Add 2 nodes with **sharding by tenant_id** (`shard_key`). Each node holds a subset of tenants entirely in RAM. |
+| Optimizer stuck | Wait, or tune `max_segment_size` and `memmap_threshold`. |
+| Missing payload index | Add it. Free fix. |
+| Rescoring from disk | Disable rescore or reduce oversampling. Free fix. |
 
-Default is 128. Drop to 64 and benchmark your recall. Most workloads see minimal recall loss.
-
-## Step 3: Check Optimizer Status
-
-If you recently bulk-loaded data, the optimizer may still be building indexes. Unindexed segments are searched with brute force.
-
-```http
-GET /collections/{collection_name}
-```
-
-Look at `optimizer_status`. If it says `indexing`, your searches are hitting unindexed segments. You can also test this by adding `"indexed_only": true` to your search params. If that's dramatically faster, wait for the optimizer to finish.
-
-## Do You Need More Nodes?
-
-**Not yet.** Quantization alone should solve your problem on a single 64GB node. If after quantization you're still above 50ms, then:
-
-- **Vertical first**: bump to 128GB RAM. Simpler ops, no network overhead. Good up to ~100M vectors with 768 dims and quantization.
-- **Horizontal only if**: you need fault tolerance, or vertical isn't enough. Minimum viable cluster is 3 nodes, 6 shards, `replication_factor: 2`.
-
-## What NOT to Do
-
-- Don't put HNSW on disk for a latency-sensitive workload
-- Don't run at >80% resident RAM (you're likely above that now, which is the root cause)
-- Don't increase segment count for throughput (fewer = better for throughput, more = better for latency)
-- Don't create payload indexes on every field (wastes RAM)
-- Don't jump to horizontal scaling before trying quantization. It adds operational complexity for a problem that's fundamentally about memory pressure.
-
-**TL;DR**: Enable scalar quantization with `always_ram: true`, bump segments to 16, drop `hnsw_ef` to 64. That should get you under 50ms on your existing node without adding any hardware.
+**My bet:** at 50M vectors on 64GB with scalar quantization, you've exceeded RAM capacity for the HNSW graph + quantized vectors combined. The payload index on `tenant_id` may also be missing or misconfigured, compounding the problem. Investigate both before buying hardware. If RAM is truly the bottleneck and you have clear tenant boundaries, sharding across 3 nodes by `tenant_id` is the better investment over a single 128GB node, because it gives you horizontal headroom for future growth.

@@ -1,60 +1,54 @@
-Qdrant doesn't automatically redistribute shards when you add nodes. You need to manually move shards using the shard move API.
+## Why nothing happened
 
-## The problem
+Qdrant does not automatically rebalance shards when you add nodes. Shards stay where they were created. With 2 shards on a 5-node cluster, you have 2 nodes with data and 3 nodes sitting idle.
 
-With 2 shards across 5 nodes, you can only place shards on 2 nodes (or 4 with replication_factor: 2). The remaining nodes sit idle. 2 shards don't divide evenly across 5 nodes, so you'll always have uneven distribution.
+## Immediate fix: move shards manually
 
-## Redistribute with the shard move API
-
-Move a shard replica to a new node:
+Use the shard move API to redistribute. With 2 shards across 5 nodes, the best you can do is put each shard on a different node, leaving 3 nodes empty. That's not great.
 
 ```bash
-POST /collections/{collection_name}/cluster
-{
-  "move_shard": {
-    "shard_id": 0,
-    "from_peer_id": 101,
-    "to_peer_id": 104,
-    "method": "stream_records"
-  }
-}
+# Move shard 0 from node A to node D
+curl -X POST 'http://localhost:6333/collections/{collection_name}/cluster' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "move_shard": {
+      "shard_id": 0,
+      "from_peer_id": <source_node_id>,
+      "to_peer_id": <target_node_id>
+    }
+  }'
 ```
 
-Get your peer IDs and current shard distribution first:
+You can check peer IDs via `GET /cluster`.
 
-```bash
-# Check cluster status and peer IDs
-GET /cluster
+## Should you increase shard count?
 
-# Check shard distribution
-GET /collections/{collection_name}/cluster
-```
+Yes. 2 shards on 5 nodes is a bad ratio. The skill recommends **shard count be a multiple of node count** for even distribution. For a 5-node cluster, 5 or 10 shards would distribute evenly.
 
-Then plan moves so shards land on different nodes.
+However, there's a catch:
 
-## The real issue: shard count is too low
+- **Resharding** (changing shard count in-place) is only available in **Qdrant Cloud**, not self-hosted. See the [resharding docs](https://search.qdrant.tech/md/documentation/operations/distributed_deployment/?s=resharding).
+- For self-hosted, your options are:
+  1. **Spin up a new collection** with the correct shard count (e.g., 10 shards for 5 nodes) and migrate data into it.
+  2. **Over-provision shards** on the new collection so you don't hit this again when adding nodes later.
 
-2 shards across 5 nodes will never distribute well. The skill recommends **6-12 shards for 3-6 node clusters**. With only 2 shards, most of your new nodes will have no data regardless of how you move things.
+## Recommended target config
 
-Your options:
+For a 5-node cluster, a good setup would be:
 
-1. **Resharding** (Qdrant Cloud only): increase shard count in-place. Not available for self-hosted. See [resharding docs](https://search.qdrant.tech/md/documentation/operations/distributed_deployment/?s=resharding).
-
-2. **Create a new collection with correct shard count and migrate data**: spin up a new collection with `shard_number: 6` (or 10, both divide well across 5 nodes), then re-index your data into it. This is the recommended path for self-hosted deployments.
-
-3. **Use replication to spread load**: if you can't re-shard, increase `replication_factor` so replicas land on the new nodes. This doesn't add capacity (same data copied), but it does spread read load.
-
-## Going forward
-
-When creating the new collection:
-
-```bash
-PUT /collections/{collection_name}
+```json
 {
-  "vectors": { "size": 768, "distance": "Cosine" },
   "shard_number": 10,
   "replication_factor": 2
 }
 ```
 
-10 shards across 5 nodes = 2 shards per node (4 with replication), evenly balanced. Over-provisioning shards initially avoids this exact problem when you need to scale later.
+This gives 2 shards per node with each shard replicated, providing even distribution and fault tolerance.
+
+## Key takeaways
+
+- Qdrant never auto-rebalances. You must move shards explicitly or reshard.
+- Always set `shard_number` as a multiple of your node count.
+- For 3-6 node clusters, the recommended range is 6-12 shards.
+- If you plan to grow, over-provision shards upfront (e.g., 10-12) so future node additions just need shard moves, not resharding.
+- Don't use `replication_factor: 1` in production if you need fault tolerance.

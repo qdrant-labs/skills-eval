@@ -1,17 +1,45 @@
-Here's what's going on and how to fix it:
+You're doing two things that directly hurt throughput. Here's the breakdown.
 
-## The core problem
+## Problem 1: Too many segments (16 is way too high)
 
-20M vectors × 384 dims × 4 bytes = **~29 GB** just for raw vectors. With 32 GB RAM, you're almost certainly hitting disk reads on every search. That's your bottleneck.
+This is the bigger issue. More segments = more parallel index scans per query = more CPU contention. With 8 cores and 16 segments, every single query touches all 16 segments in parallel, starving other queries of CPU.
 
-## Tuning plan (in priority order)
-
-### 1. Enable quantization (biggest win)
-
-Scalar quantization cuts memory 4x. 29 GB becomes ~7.5 GB, fitting entirely in RAM.
+**Fix:** Set `default_segment_number` to **2** (the recommended value for maximizing throughput).
 
 ```http
-PUT /collections/{name}
+PUT /collections/{collection_name}
+{
+  "optimizers_config": {
+    "default_segment_number": 2
+  }
+}
+```
+
+This will trigger re-optimization. Wait for it to complete before benchmarking.
+
+## Problem 2: Increasing `hnsw_ef` hurts throughput
+
+`hnsw_ef` controls search precision vs speed. Higher values = more nodes visited per query = higher latency per query = lower QPS. It's a latency tuning knob, not a throughput one.
+
+**Fix:** Lower `hnsw_ef` to the minimum that gives acceptable recall. Start at **64** (or even lower) and increase only if recall is too low:
+
+```http
+PUT /collections/{collection_name}
+{
+  "hnsw_config": {
+    "ef": 64
+  }
+}
+```
+
+## Problem 3: You're likely memory-bound too
+
+20M vectors at 384 dims (float32) = ~29 GB just for raw vectors. With 32 GB RAM total, there's almost no room for HNSW index, payload indexes, or OS overhead. This means disk thrashing on searches.
+
+**Fix:** Enable scalar quantization to compress vectors to ~7.5 GB (4x reduction):
+
+```http
+PUT /collections/{collection_name}
 {
   "quantization_config": {
     "scalar": {
@@ -23,88 +51,27 @@ PUT /collections/{name}
 }
 ```
 
-With 384 dims, scalar quantization typically loses < 1% accuracy. If you can tolerate slightly more loss, binary quantization is even more aggressive (32x compression) but at 384 dims you'd want to use oversampling and rescore:
+Then search with oversampling to maintain recall:
 
-```json
-"quantization_config": {
-  "binary": {
-    "always_ram": true
-  }
-}
-```
-
-Search with:
 ```json
 {
-  "params": {
+  "search_params": {
     "quantization": {
       "rescore": true,
-      "oversampling": 2.0
+      "oversampling": 1.5
     }
   }
 }
 ```
 
-**Start with scalar quantization.** It's the safe bet.
+## Summary of changes
 
-### 2. Increase HNSW `ef` carefully, but don't overdo it
+| Parameter | Your value | Recommended |
+|---|---|---|
+| `default_segment_number` | 16 | **2** |
+| `hnsw_ef` | high | **64** (tune up if recall drops) |
+| Quantization | none | **int8 scalar, always_ram=true** |
 
-Check your current `ef` at search time. Lower `ef` = faster search but lower recall. For 500 QPS you probably want:
+Reducing segments from 16 to 2 alone should roughly double or triple your QPS. Adding quantization frees enough RAM to keep the working set in memory, which eliminates disk I/O bottlenecks. Together, 500 QPS on that hardware is realistic.
 
-```json
-"params": {
-  "hnsw_ef": 64
-}
-```
-
-If you're currently using the default (128), dropping to 64 with quantization rescoring will be faster with comparable recall.
-
-### 3. Set `on_disk_payload: true`
-
-Keep payloads off RAM since you need that space for vectors and HNSW graph:
-
-```http
-PUT /collections/{name}
-{
-  "on_disk_payload": true
-}
-```
-
-### 4. Tune `m` for your HNSW graph
-
-With 20M vectors, the HNSW graph itself eats memory. Default `m=16` means the graph uses roughly `20M × 16 × 2 × 4 bytes ≈ 2.4 GB`. If you're tight on RAM after quantization, you can drop to `m=12`, but this requires a full reindex.
-
-### 5. Use `mmap` for vectors on disk + quantized in RAM
-
-```json
-"optimizers_config": {
-  "memmap_threshold": 10000
-},
-"quantization_config": {
-  "scalar": {
-    "type": "int8",
-    "always_ram": true
-  }
-}
-```
-
-This stores full vectors on disk (used only for rescoring) while keeping quantized vectors in RAM for the main search.
-
-### 6. Check your `grpc` vs `rest` transport
-
-If you're using REST, switch to gRPC. At 500 QPS the serialization overhead matters. Typical improvement: 20-40% throughput gain.
-
-### 7. If still not enough: add a second node
-
-With quantization + the above tuning, 8 cores should handle 500 QPS at 384 dims. But if you're still short, horizontal scaling with 2 shards across 2 nodes will roughly double throughput since search parallelizes across shards.
-
-## Expected impact
-
-| Change | Expected QPS gain |
-|---|---|
-| Scalar quantization (data fits in RAM) | 150 → 350-400 |
-| Lower `ef` to 64 with rescore | +50-100 |
-| gRPC transport | +20-40% |
-| `on_disk_payload` | frees ~GB of RAM headroom |
-
-Quantization alone should get you close to your target. The combination should comfortably clear 500 QPS on your current hardware.
+After applying these changes, wait for the optimizer to finish before benchmarking. You can check optimizer status at `GET /collections/{collection_name}` and look for `"optimizer_status": "ok"`.

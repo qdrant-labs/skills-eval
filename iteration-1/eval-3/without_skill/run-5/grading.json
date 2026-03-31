@@ -3,27 +3,27 @@
     {
       "text": "Recommends shard rotation as the preferred approach",
       "passed": true,
-      "evidence": "Recommends shard rotation as the preferred approach with \"Recommended: Shard Rotation\" heading"
+      "evidence": "Shard key partitioning is called \"the real fix\" and the summary states it \"eliminates the problem entirely\""
     },
     {
       "text": "Explains why filter-and-delete causes performance degradation (tombstones)",
       "passed": true,
-      "evidence": "Explains tombstones degrade search and compaction can't keep up at high delete volume"
+      "evidence": "Explains soft deletes leave tombstones in HNSW graph, causing dead ends, backtracking, and bloated graphs"
     },
     {
       "text": "Mentions that deleting a shard key reclaims resources instantly",
       "passed": true,
-      "evidence": "Table shows \"Instant on shard drop\" for disk reclaim vs async compaction"
+      "evidence": "States \"Drop the entire expired shard. Instant, no tombstones\" and \"Disk is reclaimed immediately\""
     },
     {
       "text": "Describes the shard rotation workflow (create shard key per period, delete oldest)",
       "passed": true,
-      "evidence": "Shows full workflow: create_shard_key per month, delete_shard_key for expired months, with rotation cron"
+      "evidence": "Shows creating per-month shard keys, upserting with shard_key_selector, then deleting expired shard key"
     },
     {
       "text": "References the user-defined sharding documentation",
       "passed": false,
-      "evidence": "No explicit reference or link to user-defined sharding documentation"
+      "evidence": "No reference to or link to user-defined sharding documentation"
     }
   ],
   "summary": {

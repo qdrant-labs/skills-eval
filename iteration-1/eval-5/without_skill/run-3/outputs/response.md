@@ -1,58 +1,62 @@
-There are two critical issues with your setup that make this upgrade risky. Here's what you need to know:
 
-## Problem 1: Replication factor 1 means downtime
 
-With replication factor 1, each shard exists on only one node. You **cannot do a zero-downtime rolling upgrade**. Rolling upgrades require replication factor 2+ so that when one node goes down for upgrade, another node still serves that shard's data.
+Your devops team's plan has **two critical problems** that will likely cause downtime and possibly data loss.
 
-**Fix before upgrading:** Increase replication factor to 2 on all collections:
+## Problem 1: You cannot jump from 1.14 to 1.17 directly
 
-```http
-PATCH /collections/{collection_name}
-{
-    "replication_factor": 2
-}
-```
-
-Wait for all shards to fully replicate before starting the upgrade. Verify with:
-
-```http
-GET /collections/{collection_name}/cluster
-```
-
-Every shard should show `"state": "Active"` on both nodes.
-
-## Problem 2: You must upgrade one minor version at a time
-
-Storage compatibility is only guaranteed between adjacent minor versions. Jumping 1.14 to 1.17 directly **will risk data corruption or incompatibility**.
+Qdrant only guarantees storage compatibility between **consecutive minor versions**. Jumping 1.14 to 1.17 skips two versions and risks data corruption or failed startup.
 
 **Required path:**
 ```
 1.14.x → 1.15.x → 1.16.x → 1.17.x
 ```
 
-## Recommended upgrade procedure
+Each step must fully complete (node starts, data migration finishes) before proceeding to the next.
 
-1. **Increase replication factor to 2** on all collections, wait for full sync
-2. **Upgrade SDKs first** to 1.15.x in your application code
-3. **Rolling upgrade nodes** to 1.15.x (one node at a time, wait for it to rejoin and sync)
-4. **Repeat steps 2-3** for 1.16.x, then 1.17.x
-5. After reaching 1.17.x, optionally drop replication factor back to 1 if you don't want to keep it
+## Problem 2: replication_factor 1 means zero-downtime rolling restart is impossible
 
-At each version step, verify cluster health before proceeding to the next:
+With `replication_factor: 1`, each shard exists on **exactly one node**. When that node goes down for upgrade, those shards are unavailable. There is no replica to serve requests.
+
+Zero-downtime rolling upgrades require `replication_factor: 2` or higher, so at least one replica stays online while the other node restarts.
+
+**With your current setup, every node restart = partial outage.** This violates your 99.9% SLA.
+
+## What to do instead
+
+### Option A: Accept brief downtime windows (simplest)
+
+Schedule a maintenance window. For each version step (1.14 → 1.15 → 1.16 → 1.17):
+
+1. Stop node 1, upgrade image tag, start, wait until healthy
+2. Stop node 2, upgrade image tag, start, wait until healthy
+3. Verify cluster health before proceeding to next version
+
+This means **3 upgrade cycles, each with downtime** while individual nodes restart. Budget ~5-10 min per node per step.
+
+### Option B: Increase replication factor first (zero downtime)
+
+Before upgrading, increase replication factor so each shard has a copy on both nodes:
 
 ```http
-GET /cluster
-GET /collections/{collection_name}/cluster
+PATCH /collections/{collection_name}
+{
+  "replication_factor": 2
+}
 ```
 
-## If you can't increase replication factor (not enough disk space)
+Wait for shard transfers to complete (check with `GET /collections/{collection_name}/cluster`), then do the rolling upgrade one node at a time through each version step. After upgrade, you can drop back to `replication_factor: 1` if storage is tight.
 
-You'll need to accept downtime at each step. Take a snapshot before each upgrade:
+**This is the recommended approach for a 99.9% SLA.**
 
-```http
-POST /collections/{collection_name}/snapshots
-```
+### Option C: Use Qdrant Cloud
 
-Then stop the cluster, upgrade both nodes simultaneously, and restart. Do this three times (once per minor version hop). Keep the snapshots until you've confirmed the new version is stable.
+Qdrant Cloud automates the step-by-step version migration and handles the intermediate versions for you. If you're self-hosting specifically to save cost, weigh that against the operational risk here.
 
-**If you're on Qdrant Cloud**, the step-by-step migration is automated and you can go directly from 1.14 to 1.17. Use the [qcloud CLI](https://github.com/qdrant/qcloud-cli) to manage it.
+## Pre-upgrade checklist
+
+- **Backup**: Snapshot all collections before starting (`POST /collections/{name}/snapshots`)
+- **SDK version**: Upgrade your client SDK to match each target version *before* upgrading the server at that step
+- **Disk space**: Ensure enough headroom for migration artifacts at each step (~20-30% free)
+- **Test in staging**: Run the full 1.14 → 1.15 → 1.16 → 1.17 path on a staging cluster with production data first
+
+**Bottom line:** Do not swap the image tag to v1.17 directly. You must go step by step, and with `replication_factor: 1` you cannot avoid downtime unless you bump it to 2 first.

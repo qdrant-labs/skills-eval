@@ -1,85 +1,101 @@
-Your problem is a textbook case of what happens with filter-and-delete at scale. Deleted points become tombstones that degrade search until the optimizer compacts segments, and at high delete volume, compaction can't keep up.
+## The problem: segment fragmentation from soft deletes
 
-## Recommended: Shard Rotation
+Qdrant doesn't physically remove points on `delete()`. It marks them as deleted (soft delete) in the current segment. The data stays on disk and the deleted points still occupy space in the HNSW graph, degrading search performance because the graph traversal hits dead ends and has to backtrack.
 
-Switch to **user-defined sharding** with one shard key per month. This lets you drop an entire month instantly with zero fragmentation.
+Your nightly cron is creating a pattern where every segment accumulates a growing ratio of deleted-to-live points. After 6 months, segments that were built when the collection was young are now mostly tombstones. The optimizer's default thresholds are too conservative to trigger a rebuild in this scenario.
 
-### Setup
+**Why manual optimizer doesn't help:** The default `deleted_threshold` is `0.2` (20%). If your segments have, say, 18% deleted points each, the optimizer never kicks in. But across many segments, the aggregate effect is severe: HNSW graphs are bloated, disk pages are sparse, and every search pays the cost.
 
-Create the collection with user-defined sharding:
+## The fix
 
-```python
-from qdrant_client import QdrantClient, models
+### 1. Lower the deleted threshold aggressively
 
-client = QdrantClient(url="http://localhost:6333")
-
-client.create_collection(
-    collection_name="social_posts",
-    vectors_config=models.VectorParams(size=768, distance=models.Distance.COSINE),
-    sharding_method=models.ShardingMethod.CUSTOM,
-)
+```json
+PUT /collections/{name}
+{
+  "optimizer_config": {
+    "deleted_threshold": 0.1,
+    "vacuum_min_vector_number": 1000,
+    "default_segment_number": 2
+  }
+}
 ```
 
-### Create shard keys per month
+With a 3-month rolling window deleting ~1/90th of data nightly, segments accumulate deletions fast. A `0.1` threshold (10%) triggers compaction much sooner.
+
+### 2. Switch to date-based partitioning with shard keys
+
+This is the real fix for rolling-window workloads. Instead of deleting by filter across the whole collection, partition by time:
 
 ```python
-# pre-create current + next month
+# Create collection with shard key on month
+client.create_collection(
+    collection_name="social_posts",
+    vectors_config=VectorParams(size=768, distance=Distance.COSINE),
+    sharding_method=ShardingMethod.CUSTOM,
+)
+
+# Create per-month shards
 client.create_shard_key("social_posts", shard_key="2026-01")
 client.create_shard_key("social_posts", shard_key="2026-02")
 client.create_shard_key("social_posts", shard_key="2026-03")
-client.create_shard_key("social_posts", shard_key="2026-04")  # pre-create next
-```
 
-### Ingest into the current month's shard
-
-```python
+# Upsert with shard key
 client.upsert(
     collection_name="social_posts",
+    points=points,
     shard_key_selector="2026-03",
-    points=[...],
+)
+
+# Search across all active months
+client.query_points(
+    collection_name="social_posts",
+    query=embedding,
+    shard_key_selector=["2026-01", "2026-02", "2026-03"],
 )
 ```
 
-### Search across all months (automatic) or specific months
+Then your nightly cron becomes:
 
 ```python
-# searches all shards by default
-results = client.query_points("social_posts", query=[...], limit=10)
-
-# or restrict to recent 2 months for speed
-results = client.query_points(
-    "social_posts",
-    query=[...],
-    limit=10,
-    shard_key_selector=["2026-02", "2026-03"],
-)
+# Drop the entire expired shard. Instant, no tombstones.
+client.delete_shard_key("social_posts", shard_key="2025-12")
 ```
 
-### Monthly rotation cron (replaces your delete cron)
+This is O(1) instead of scanning every segment. Zero fragmentation. Disk is reclaimed immediately.
 
-```python
-import datetime
+### 3. Immediate relief: force segment rebuild
 
-now = datetime.date.today()
-# pre-create next month's shard
-next_month = (now.replace(day=1) + datetime.timedelta(days=32)).strftime("%Y-%m")
-client.create_shard_key("social_posts", shard_key=next_month)
+To fix the current degraded state right now:
 
-# drop the month that fell outside the 3-month window
-expired = (now.replace(day=1) - datetime.timedelta(days=90)).strftime("%Y-%m")
-client.delete_shard_key("social_posts", shard_key=expired)
+```json
+PUT /collections/social_posts
+{
+  "optimizer_config": {
+    "indexing_threshold": 100
+  }
+}
 ```
 
-### Why this fixes your problem
+This forces the optimizer to rebuild all segments by temporarily setting the indexing threshold very low. After it finishes (monitor via `GET /collections/social_posts`), set it back:
 
-| | Filter-and-delete (current) | Shard rotation |
+```json
+PUT /collections/social_posts
+{
+  "optimizer_config": {
+    "indexing_threshold": 20000
+  }
+}
+```
+
+This will compact out all the tombstones and rebuild clean HNSW graphs. Expect a temporary CPU spike and briefly degraded performance during the rebuild.
+
+### Summary
+
+| Action | Effect | Timeline |
 |---|---|---|
-| **Disk reclaim** | Async compaction, slow | Instant on shard drop |
-| **Fragmentation** | Tombstones degrade search | Zero, entire shard gone |
-| **Optimizer load** | Constant compaction pressure | None from deletes |
-| **Query speed** | Scans tombstoned segments | Clean segments only |
+| Lower `deleted_threshold` to `0.1` | Prevents future buildup | Immediate config change |
+| Force segment rebuild | Fixes current 200ms latency | Hours (one-time) |
+| Migrate to shard-key partitioning | Eliminates the problem entirely | Requires migration |
 
-**Key operational notes:**
-- Always pre-create the next month's shard key before the month starts to avoid write failures during rotation
-- Use `shard_key_selector` at query time to skip expired-but-not-yet-dropped shards if your cron has a delay
-- If you need sub-month granularity (e.g., weekly), use weekly shard keys like `2026-W13` instead
+The shard key approach is the correct architecture for any rolling-window workload. Filter-based bulk deletes will always cause fragmentation over time, no matter how you tune the optimizer.

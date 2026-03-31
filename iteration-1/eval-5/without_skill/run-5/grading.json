@@ -3,22 +3,22 @@
     {
       "text": "States that storage compatibility is only guaranteed for one minor version",
       "passed": true,
-      "evidence": "\"Storage compatibility is only guaranteed between adjacent minor versions\""
+      "evidence": "\"Storage compatibility is only guaranteed for one minor version at a time\""
     },
     {
       "text": "Recommends upgrading step by step: 1.14 to 1.15 to 1.16 to 1.17",
       "passed": true,
-      "evidence": "Shows upgrade path 1.14 \u2192 1.15 \u2192 1.16 \u2192 1.17"
+      "evidence": "\"1.14.x \u2192 1.15.x \u2192 1.16.x \u2192 1.17.x\""
     },
     {
       "text": "Warns that replication_factor:1 cannot guarantee zero-downtime upgrade",
       "passed": true,
-      "evidence": "\"Rolling upgrades without downtime require replication factor 2 or higher. With RF=1, each shard exists on only one node.\""
+      "evidence": "\"replication_factor 1 means rolling restart = downtime\" and explains shards become unavailable"
     },
     {
       "text": "Recommends upgrading SDK before server",
       "passed": true,
-      "evidence": "\"upgrade your client SDK to the target minor version *before* upgrading the server\""
+      "evidence": "\"Update SDK to target version before each server hop\""
     },
     {
       "text": "Mentions Qdrant Cloud can automate multi-version jumps",

@@ -1,83 +1,109 @@
-## One collection per tenant doesn't scale. Switch to payload partitioning.
+The proper way is a **single shared collection with payload-based tenant isolation and tenant-indexed HNSW**. Here's the specific setup:
 
-You're hitting the known ceiling: Qdrant degrades after ~1,000 collections due to per-collection overhead (HNSW indexes, WAL files, segment management). With 5,000 tenants, this approach is unsustainable.
+## Architecture: Payload Index on Tenant ID
 
-### Recommended architecture: single shared collection with tenant payload filtering
+Instead of one collection per tenant or naive grouping, use one (or a few) collections with a `tenant_id` payload field and configure HNSW to build per-tenant subgraphs.
 
-**1. Store all tenants in one collection with a `tenant_id` payload field:**
+### 1. Create the collection with tenant-aware indexing
 
-```python
-client.upsert(
-    collection_name="main",
-    points=[
-        PointStruct(
-            id=1,
-            vector=[0.1, 0.2, ...],
-            payload={"tenant_id": "tenant_42", "text": "..."}
-        )
+```http
+PUT /collections/saas_vectors
+{
+  "vectors": {
+    "size": 768,
+    "distance": "Cosine"
+  },
+  "optimizers_config": {
+    "indexing_threshold": 20000
+  }
+}
+```
+
+### 2. Create a keyword index on tenant_id with `is_tenant` flag
+
+This is the critical part. The `is_tenant: true` parameter tells Qdrant to build **separate HNSW graphs per tenant value** instead of one global graph. This solves the slow filtered search problem you hit.
+
+```http
+PUT /collections/saas_vectors/index
+{
+  "field_name": "tenant_id",
+  "field_schema": {
+    "type": "keyword",
+    "is_tenant": true
+  }
+}
+```
+
+### 3. Upsert with tenant_id in payload
+
+```http
+PUT /collections/saas_vectors/points
+{
+  "points": [
+    {
+      "id": 1,
+      "vector": [0.1, 0.2, ...],
+      "payload": {
+        "tenant_id": "tenant_042",
+        "title": "some document"
+      }
+    }
+  ]
+}
+```
+
+### 4. Search always filters by tenant
+
+```http
+POST /collections/saas_vectors/points/search
+{
+  "vector": [0.1, 0.2, ...],
+  "filter": {
+    "must": [
+      { "key": "tenant_id", "match": { "value": "tenant_042" } }
     ]
-)
+  },
+  "limit": 10
+}
 ```
 
-**2. Create a payload index on `tenant_id` with `is_tenant=true`:**
+## Why This Fixes Both Problems
 
-```python
-client.create_payload_index(
-    collection_name="main",
-    field_name="tenant_id",
-    field_schema=PayloadSchemaType.KEYWORD,
-    is_tenant=True,  # CRITICAL - do not skip this
-)
+**Collection-per-tenant problem (memory overhead):** Each collection carries fixed overhead: its own HNSW graph metadata, WAL, optimizer state, segment files. At 5000 tenants that's 5000x overhead. A single collection has one set of overhead.
+
+**Naive shared collection problem (slow search):** Without `is_tenant`, the HNSW graph connects all vectors globally. Filtering post-traversal means the graph walks through irrelevant tenants' vectors. With `is_tenant: true`, Qdrant builds independent HNSW subgraphs per tenant value. Search for tenant_042 only traverses tenant_042's graph. Same speed as a dedicated collection, none of the overhead.
+
+## Config Recommendations for Your Scale
+
+With 5000 tenants x 10k-100k vectors = ~250M vectors total:
+
+```yaml
+# optimizers_config
+indexing_threshold: 20000       # small tenants (10k) stay in brute-force (fast enough), avoids building tiny HNSW graphs
+memmap_threshold: 50000         # move segments to mmap after 50k points to control RAM
+
+# hnsw_config
+m: 16                          # default is fine for this vector count per tenant
+ef_construct: 100              # standard quality
+full_scan_threshold: 10000     # tenants under 10k vectors use exact search (faster than HNSW for small sets)
 ```
 
-The `is_tenant=true` flag tells Qdrant to optimize sequential reads for this field, building per-tenant HNSW subgraphs instead of one global graph. Without it, every query scans across all tenants' vector index links, destroying performance.
+**Memory estimate:** With mmap enabled, RAM usage is dominated by the HNSW graphs and payload indices rather than raw vectors. Expect ~1-2 bytes per vector for the graph. For 250M vectors that's ~250-500MB for graphs, plus payload index overhead. Vastly less than 5000 separate collections.
 
-**3. Query with tenant filter:**
+## If You Need Even More Isolation
 
-```python
-client.query_points(
-    collection_name="main",
-    query=[0.1, 0.2, ...],
-    query_filter=Filter(
-        must=[FieldCondition(key="tenant_id", match=MatchValue(value="tenant_42"))]
-    ),
-    limit=10,
-)
-```
+For tenants with strict data isolation requirements, you can use a hybrid approach:
 
-### Collection config recommendations
+- **Large/premium tenants** (100k+ vectors, strict SLA): dedicated collection
+- **Everyone else**: shared collection with `is_tenant: true`
 
-```python
-client.create_collection(
-    collection_name="main",
-    vectors_config=VectorParams(
-        size=768,  # your embedding dim
-        distance=Distance.COSINE,
-        on_disk=True,  # most tenants are cold at any given time
-    ),
-    hnsw_config=HnswConfigDiff(
-        payload_m=16,  # builds per-tenant HNSW links, not global
-        m=0,           # disable global HNSW graph
-    ),
-    optimizers_config=OptimizersConfigDiff(
-        indexing_threshold=20000,  # matches your avg tenant size
-    ),
-)
-```
+This keeps your collection count under ~50 instead of 5000, while giving big tenants dedicated resources.
 
-**Key settings explained:**
-- `on_disk=True`: With 5k tenants, only a fraction are active at once. Mmap keeps hot tenants in RAM via OS page cache while cold ones stay on disk.
-- `payload_m=16, m=0`: Builds HNSW connections only within each tenant's data, not across the whole collection. This is the single biggest performance win.
-- Create the `tenant_id` index **before** inserting data so the HNSW graph builds correctly from the start.
+## Migration Path
 
-### Total data size estimate
+1. Create the new shared collection with the tenant index
+2. Migrate tenants in batches (smallest first)
+3. Update your application to route queries based on whether a tenant has been migrated
+4. Delete old per-tenant collections as you go to free memory
 
-5,000 tenants x ~50k avg vectors = ~250M vectors. At 768 dims, that's roughly 750 GB of vector data. For this scale:
-
-- **3 nodes minimum**, `replication_factor: 2` for fault tolerance
-- **3-6 shards** to distribute load across nodes
-- If specific tenants are much larger than others, consider promoting them to dedicated shards via custom shard keys
-
-### When you'd need custom sharding instead
-
-If you grow past ~50k tenants or need strict data locality per tenant (e.g., regional compliance), use custom shard keys to route tenants to specific shards. But at 5k tenants with 10k-100k vectors each, payload partitioning with `is_tenant=true` is the right call.
+The `is_tenant` flag on the payload index is the key feature here. It was built specifically for this use case.

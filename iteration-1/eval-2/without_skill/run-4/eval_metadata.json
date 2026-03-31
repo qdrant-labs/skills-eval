@@ -1,7 +1,7 @@
 {
   "eval_id": 2,
   "eval_name": "eval-2",
-  "prompt": "we're building a multi-tenant SaaS and currently have about 5000 tenants each with maybe 10k-100k vectors. we've been creating one collection per tenant but we're hitting limits. what's the right architecture?",
+  "prompt": "we have a multi-tenant saas with 5000 tenants, each has 10k-100k vectors. we started with one collection per tenant but at around 800 collections qdrant started using 90%+ memory just for overhead and the optimizer is constantly running. we tried grouping small tenants into shared collections but search got really slow because the HNSW graph is global. what's the proper way to do this?",
   "assertions": [
     "Recommends against one collection per tenant",
     "Suggests payload partitioning as the primary approach",

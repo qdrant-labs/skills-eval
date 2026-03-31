@@ -1,68 +1,81 @@
-## The problem: tombstone buildup from deletes
+## Diagnosis
 
-Your cron job deletes points, but Qdrant doesn't reclaim space immediately. Deleted points become tombstones that still get scanned during search until the optimizer compacts segments. With continuous bulk deletes, compaction can't keep up, and performance degrades over time.
+You're hitting the known degradation pattern of **filter-and-delete** at scale. Here's what's happening:
 
-## The fix: shard rotation with monthly shard keys
+1. **Tombstone accumulation**: `client.delete(filter=...)` doesn't physically remove data. It marks points as deleted (tombstoned). These tombstoned points still exist on disk and still get visited during search, which is why latency climbed from 15ms to 200ms.
 
-Instead of deleting individual points, rotate entire shards. Dropping a shard key reclaims all resources instantly with zero fragmentation.
+2. **Disk never shrinks**: Compaction is asynchronous and often can't keep up with millions of daily deletes. Segments fragment over time, so even though your logical dataset size is stable, physical disk usage grows.
 
-**Setup:**
+3. **Manual optimizer doesn't help much**: The optimizer merges segments, but if you're deleting millions of points nightly, it's a losing battle. The optimizer creates new compacted segments while your next delete batch creates new tombstones.
 
-1. Create the collection with user-defined sharding:
+This is exactly the scenario where the skill docs say: *"Do not use filter-and-delete for high-volume time-series with millions of daily deletes (use rotation instead)."*
 
-```json
-PUT /collections/social_posts
-{
-  "vectors": { "size": 768, "distance": "Cosine" },
-  "shard_number": 1,
-  "sharding_method": "custom"
-}
+## Fix: Switch to Shard Rotation
+
+This is the recommended approach for time-windowed data like social media search. Instead of deleting individual points, you drop entire shard keys, which reclaims all resources instantly with zero fragmentation.
+
+### Migration plan
+
+**1. Recreate the collection with user-defined sharding:**
+
+```python
+client.create_collection(
+    collection_name="social_search_v2",
+    vectors_config=vectors_config,  # same as current
+    sharding_method="custom",
+)
 ```
-
-2. Create shard keys per month (current + 3 months of retention):
-
-```json
-PUT /collections/social_posts/shards
-{ "shard_key": "2026-01" }
-
-PUT /collections/social_posts/shards
-{ "shard_key": "2026-02" }
-
-PUT /collections/social_posts/shards
-{ "shard_key": "2026-03" }
-```
-
-3. Ingest with the current month's shard key:
-
-```json
-PUT /collections/social_posts/points
-{
-  "shard_key_selector": "2026-03",
-  "points": [...]
-}
-```
-
-4. At month rollover, pre-create next month's shard key, then drop the oldest:
-
-```json
-PUT /collections/social_posts/shards
-{ "shard_key": "2026-04" }
-
-DELETE /collections/social_posts/shards
-{ "shard_key": "2026-01" }
-```
-
-**Key operational details:**
-
-- Pre-create the next month's shard key *before* the month starts so writes never fail during rotation
-- Dropping a shard key is instant, no optimizer work, no tombstones, no gradual degradation
-- Queries without `shard_key_selector` automatically search all shards (all 3 months), so no application changes needed for reads
-- Optionally use `shard_key_selector` at query time to restrict to specific months for faster queries
-
-**Your cron job becomes:** one call to create a shard key + one call to drop a shard key, instead of deleting millions of individual points.
 
 Docs: [User-defined sharding](https://search.qdrant.tech/md/documentation/operations/distributed_deployment/?s=user-defined-sharding)
 
-## If you also want hot/cold tiering
+**2. Create one shard key per month (your 3-month window):**
 
-Place the current month's shard on fast-storage nodes and older months on cheaper nodes via shard placement. All queries still go through a single collection, no fan-out needed.
+```python
+# Create shard keys for current window + next month
+for month in ["2026-01", "2026-02", "2026-03", "2026-04"]:
+    client.create_shard_key("social_search_v2", shard_key=month)
+```
+
+**3. Ingest into the current month's shard key:**
+
+```python
+client.upsert(
+    collection_name="social_search_v2",
+    points=points,
+    shard_key_selector="2026-03",
+)
+```
+
+**4. Replace your nightly delete cron with a monthly rotation cron:**
+
+```python
+# On the 1st of each month:
+# 1. Pre-create next month's shard key
+client.create_shard_key("social_search_v2", shard_key="2026-07")
+
+# 2. Drop the shard key that fell outside the 3-month window
+client.delete_shard_key("social_search_v2", shard_key="2026-03")
+```
+
+Dropping a shard key is instant: no tombstones, no fragmentation, no optimizer overhead, disk reclaimed immediately.
+
+**5. Querying works the same** (searches all shards by default), or you can restrict to specific months for efficiency:
+
+```python
+client.query_points(
+    collection_name="social_search_v2",
+    query=vector,
+    shard_key_selector=["2026-04", "2026-05", "2026-06"],
+)
+```
+
+### Key details
+
+- **Pre-create the next month's shard key before rotation** to avoid write disruption during the switchover
+- **No timestamp payload index needed** for retention (the shard key handles it), though you may still want one for within-window time filtering
+- **Immediate performance recovery**: once you migrate to the new collection, latency should drop back to the 15ms range since there are zero tombstones
+- If you want hot/cold tiering (current month in RAM, older months on cheaper storage), you can control shard placement per shard key
+
+### For the existing collection
+
+You can't easily convert in place. The cleanest path is: create `social_search_v2` with custom sharding, backfill your current 3 months of data into the appropriate shard keys, swap your application to the new collection, then drop the old one.

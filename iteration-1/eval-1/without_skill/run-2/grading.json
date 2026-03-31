@@ -3,33 +3,33 @@
     {
       "text": "Mentions quantization as a way to reduce memory usage",
       "passed": true,
-      "evidence": "Recommends scalar quantization (int8) to cut vector memory by ~4x"
+      "evidence": "Mentions scalar quantization (int8) with `always_ram: true` and discusses quantized vectors reducing memory"
     },
     {
       "text": "Distinguishes between latency and throughput optimization",
-      "passed": true,
-      "evidence": "Distinguishes by focusing Step 3 on latency tuning (segment count, hnsw_ef) separately from memory/throughput concerns"
+      "passed": false,
+      "evidence": "Does not explicitly distinguish between latency and throughput as separate optimization targets"
     },
     {
       "text": "Recommends checking RAM utilization before adding nodes",
       "passed": true,
-      "evidence": "Analyzes RAM utilization (64 GB vs ~230 GB need), recommends vertical RAM scaling to 96-128 GB before adding nodes"
+      "evidence": "First diagnostic step is \"Confirm memory pressure (check first)\" before any scaling recommendation"
     },
     {
       "text": "Suggests increasing segment count for lower latency",
-      "passed": true,
-      "evidence": "Recommends setting default_segment_number to 16 to parallelize search across CPU cores for lower latency"
+      "passed": false,
+      "evidence": "Recommends fewer, larger segments (`default_segment_number: 2`), not increasing segment count"
     },
     {
       "text": "Does not immediately jump to horizontal scaling",
       "passed": true,
-      "evidence": "Explicitly says \"Not yet\" to more nodes and recommends vertical scaling + quantization first"
+      "evidence": "Explicitly says \"Do the tenant index fix first\" and \"exhaust vertical scaling before going horizontal\""
     }
   ],
   "summary": {
-    "passed": 5,
-    "failed": 0,
+    "passed": 3,
+    "failed": 2,
     "total": 5,
-    "pass_rate": 1.0
+    "pass_rate": 0.6
   }
 }

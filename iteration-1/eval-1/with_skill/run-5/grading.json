@@ -3,33 +3,33 @@
     {
       "text": "Mentions quantization as a way to reduce memory usage",
       "passed": true,
-      "evidence": "Recommends scalar quantization to reduce vector memory by ~4x"
+      "evidence": "Discusses scalar quantization (SQ) in RAM estimates and uses it in calculations"
     },
     {
       "text": "Distinguishes between latency and throughput optimization",
-      "passed": true,
-      "evidence": "States \"Don't try to optimize latency and throughput simultaneously on the same node\""
+      "passed": false,
+      "evidence": "Focuses on latency optimization but never explicitly distinguishes between latency and throughput as separate optimization goals"
     },
     {
       "text": "Recommends checking RAM utilization before adding nodes",
       "passed": true,
-      "evidence": "Explicitly says \"Don't add nodes before fixing the RAM problem\" and recommends vertical RAM scaling first"
+      "evidence": "Step 1 is \"Check RAM utilization right now\" with specific commands and thresholds"
     },
     {
       "text": "Suggests increasing segment count for lower latency",
       "passed": true,
-      "evidence": "Recommends increasing default_segment_number to 16 to match CPU cores for query parallelization"
+      "evidence": "Step 4 recommends increasing default_segment_number to 16 for more parallelism and lower latency"
     },
     {
       "text": "Does not immediately jump to horizontal scaling",
       "passed": true,
-      "evidence": "Horizontal scaling is Step 4, only recommended \"if needed\" after quantization and vertical scaling"
+      "evidence": "Opens with \"Investigate before spending money\" and explicitly says \"do not jump to horizontal before exhausting vertical options\""
     }
   ],
   "summary": {
-    "passed": 5,
-    "failed": 0,
+    "passed": 4,
+    "failed": 1,
     "total": 5,
-    "pass_rate": 1.0
+    "pass_rate": 0.8
   }
 }

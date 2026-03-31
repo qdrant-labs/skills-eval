@@ -1,96 +1,103 @@
-The performance degradation you're seeing is expected. When Qdrant deletes points, they're soft-deleted (marked as deleted but still in segments). The Vacuum Optimizer eventually cleans these up, but with continuous bulk deletes on a 3-month rolling window, you're constantly fighting segment fragmentation and triggering reindexing.
+## The problem: segment fragmentation from soft deletes
 
-## Better approach: Collection rotation with aliases
+Qdrant doesn't immediately remove deleted points from disk. `client.delete()` marks points as **soft-deleted** (a bitmask flip), but the data stays in the segment files. After 6 months of nightly bulk deletes, your segments are full of tombstoned points that:
 
-Instead of deleting from a live collection, use **collection aliasing** to atomically swap entire collections. Your search clients always query the alias, never the collection name directly.
+1. **Still consume disk space** (vectors, payloads, indexes all remain)
+2. **Still get touched during search** (HNSW graph traversal hits deleted nodes, checks the bitmask, skips them, but the I/O and cache pollution already happened)
+3. **Fragment your segments** into many small, sparse segments with poor data locality
 
-### How it works
+The optimizer *does* eventually merge and compact segments, but with your pattern (continuous steady-state deletes), it often can't keep up or doesn't trigger aggressively enough because no single segment crosses the cleanup threshold.
 
-1. Your app queries alias `social_posts` (not the real collection name)
-2. Monthly (or weekly), build a new collection in the background with only the last 3 months of data
-3. Atomically swap the alias to the new collection
-4. Drop the old collection
+## The fix: force segment compaction
 
-### Implementation
+### 1. Immediate relief: trigger a collection-level re-index
 
 ```python
 from qdrant_client import QdrantClient
-from qdrant_client.models import (
-    VectorParams, Distance,
-    CreateAliasOperation, DeleteAliasOperation,
-    CreateAlias, DeleteAlias,
-)
 
 client = QdrantClient(url="http://localhost:6333")
 
-# 1. Create the new collection
-new_name = "social_posts_2026_q1"
-client.create_collection(
-    collection_name=new_name,
-    vectors_config=VectorParams(size=768, distance=Distance.COSINE),
+# Force vacuum by updating optimizer config temporarily
+client.update_collection(
+    collection_name="social_media_index",
+    optimizer_config={
+        "deleted_threshold": 0.1,      # compact when 10% of a segment is deleted (default is 0.2)
+        "vacuum_min_vector_number": 100, # don't skip small segments
+        "flush_interval_sec": 1,
+    },
 )
-
-# 2. Populate it with only the last 3 months of posts
-#    (batch upsert from your source of truth)
-
-# 3. Wait for indexing to finish (green status)
-client.wait_for_collection(new_name)
-
-# 4. Atomically swap the alias
-client.update_collection_aliases(
-    change_aliases_operations=[
-        DeleteAliasOperation(
-            delete_alias=DeleteAlias(alias_name="social_posts")
-        ),
-        CreateAliasOperation(
-            create_alias=CreateAlias(
-                collection_name=new_name,
-                alias_name="social_posts",
-            )
-        ),
-    ]
-)
-
-# 5. Drop the old collection
-client.delete_collection("social_posts_2025_q4")
 ```
 
-The alias swap is **atomic**: no request sees a half-state. Zero downtime.
+The key parameter is `deleted_threshold`. Default is `0.2` (20%). With a 3-month rolling window and nightly deletes, each segment accumulates deleted points gradually, and many segments sit at 15-19% deleted, never triggering compaction. Lowering this to `0.1` forces cleanup earlier.
 
-### Config recommendations for the new collections
+### 2. Better deletion strategy: replace filter-delete with collection aliasing
 
-Since you're rebuilding fresh each cycle, optimize for read-heavy search:
+The filter-delete-and-hope-optimizer-catches-up pattern is the root cause. Switch to a **time-partitioned collection rotation**:
 
-```json
-{
-  "optimizers_config": {
-    "indexing_threshold": 20000,
-    "max_segment_size": 200000
-  },
-  "hnsw_config": {
-    "m": 16,
-    "ef_construct": 128
-  }
-}
+```python
+from qdrant_client.models import CreateAlias, DeleteAlias
+
+# You maintain 3 collections: month_01, month_02, month_03
+# Your app always queries the alias "social_media_index"
+
+# When month_01 expires:
+# 1. Create month_04
+client.create_collection("social_media_2026_04", vectors_config=your_config)
+
+# 2. Swap the alias to cover months 02, 03, 04
+# Use multiple collection search instead:
+client.delete_alias("social_media_index")
+client.create_alias("social_media_index", "social_media_2026_04")
+
+# 3. Drop the old collection entirely (instant, no fragmentation)
+client.delete_collection("social_media_2026_01")
 ```
 
-- `indexing_threshold: 20000`: start building HNSW early so the collection is search-ready faster after bulk upload
-- `max_segment_size`: tune based on your total point count. Fewer, larger segments means fewer segment merges and better search throughput.
+Or simpler: use **two collections** with a swap. Keep a "current" and "previous" collection behind an alias, rotate monthly. Dropping a whole collection is O(1) and reclaims all disk instantly, no compaction needed.
 
-### Rotation schedule
+### 3. If you must keep the single-collection pattern
 
-For a 3-month window, rotate **weekly or biweekly** rather than monthly. This keeps new posts searchable quickly and limits the size of each rebuild. Your cron job changes from "delete old posts" to "build new collection, swap alias, drop old."
+Update your optimizer config permanently and add an explicit compaction trigger after your nightly delete:
 
-### Why this beats deleting
+```python
+# In your nightly cron, after the delete:
+client.delete(
+    collection_name="social_media_index",
+    points_filter=older_than_90_days,
+)
 
-| | Cron delete | Collection rotation |
-|---|---|---|
-| Segment fragmentation | Constant, triggers vacuum + reindex | None, fresh segments every cycle |
-| Memory overhead | Soft-deleted points linger in RAM | Clean collection, no waste |
-| Search latency during maintenance | Degrades during vacuum | Unaffected, swap is instant |
-| Complexity | Simple but painful | Slightly more setup, much better perf |
+# Force optimizer to run by briefly lowering thresholds
+client.update_collection(
+    collection_name="social_media_index",
+    optimizer_config={
+        "deleted_threshold": 0.05,  # very aggressive: compact at 5% deleted
+        "max_segment_number": 8,    # force merging small segments
+    },
+)
 
-Sources:
-- [Collections (Aliases)](https://qdrant.tech/documentation/manage-data/collections/)
-- [Optimizer (Vacuum)](https://qdrant.tech/documentation/concepts/optimizer/)
-- [Database Optimization FAQ](https://qdrant.tech/documentation/faq/database-optimization/)
+# After optimizer finishes (monitor via collection info), restore normal values
+# or just leave it aggressive if your write throughput can handle it
+```
+
+Monitor compaction progress:
+
+```python
+info = client.get_collection("social_media_index")
+for segment in info.segments:
+    print(f"points: {segment.points_count}, deleted: {segment.deleted_count}")
+```
+
+### 4. Recommended production config for rolling-window workloads
+
+```yaml
+optimizer_config:
+  deleted_threshold: 0.1
+  vacuum_min_vector_number: 100
+  max_segment_number: 10
+  default_segment_number: 4
+  flush_interval_sec: 5
+```
+
+## TL;DR
+
+Your deletes are soft-deletes. The optimizer's default `deleted_threshold: 0.2` is too lenient for your access pattern. Lower it to `0.1`, or better yet, switch to time-partitioned collections and drop expired ones entirely. The disk climb is dead vectors; the latency climb is HNSW traversing tombstoned nodes.

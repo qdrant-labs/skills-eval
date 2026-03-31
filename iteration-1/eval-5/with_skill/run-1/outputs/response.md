@@ -1,50 +1,53 @@
-## Upgrade Path: Qdrant 1.14 → 1.17
+No, that plan will break things. There are two critical issues:
 
-### Two problems to address
+## 1. You cannot skip minor versions
 
-**1. You must upgrade one minor version at a time.**
-
-Storage compatibility is only guaranteed between adjacent minor versions. Your path:
+Storage compatibility is only guaranteed for **one minor version at a time**. Jumping from 1.14 directly to 1.17 risks data corruption or failed startup. You must upgrade step by step:
 
 ```
 1.14.x → 1.15.x → 1.16.x → 1.17.x
 ```
 
-Skip a version and you risk data corruption. (Qdrant Cloud automates this, but self-hosted does not.)
+Each step requires the cluster to be fully running on version N before upgrading to N+1.
 
-**2. Replication factor 1 means you cannot do a zero-downtime rolling upgrade.**
+(If you were on Qdrant Cloud, it automates the intermediate steps. On self-hosted Docker, you do it manually.)
 
-Rolling upgrades require replication factor 2 or higher. With RF=1, each shard exists on only one node. If that node goes down for upgrade, those shards are unavailable. More on replication: [Replication factor docs](https://search.qdrant.tech/md/documentation/operations/distributed_deployment/?s=replication-factor)
+## 2. Replication factor 1 means downtime during upgrades
 
-### Recommended approach
+Your devops team is wrong about the rolling restart. A rolling upgrade **without downtime** requires replication factor 2 or above. With `replication_factor: 1`, each shard exists on only one node. When that node restarts, the shard is unavailable.
 
-**Before starting:**
-- Back up your data (snapshots of all collections)
-- Upgrade your SDK to match each target version *before* upgrading the server at each step
+With a 99.9% SLA, you need to fix this before upgrading.
 
-**Option A: Accept brief downtime (simplest)**
+## Recommended plan
 
-For each step (1.14→1.15, 1.15→1.16, 1.16→1.17):
-1. Upgrade SDK to the next minor version
-2. Stop one node, upgrade it, start it, wait for it to be healthy
-3. Stop the second node, upgrade it, start it, wait for healthy
-4. Verify data integrity before proceeding to the next step
+**Before the upgrade weekend:**
 
-You'll have partial unavailability during each node restart.
+1. Increase replication factor to 2 on all collections:
+```http
+PUT /collections/{collection_name}
+{
+  "replication_factor": 2
+}
+```
+2. Wait for all shards to replicate and reach `Active` state on both nodes.
+3. Upgrade your SDKs to match each target version before upgrading the server.
 
-**Option B: Increase replication factor first (zero downtime)**
+**Upgrade sequence (3 rolling restarts):**
 
-1. While still on 1.14, increase replication factor to 2 on all collections
-2. Wait for all shards to fully replicate across both nodes
-3. Then perform rolling upgrades at each step: upgrade one node at a time while the other continues serving
-4. After reaching 1.17, decide whether to keep RF=2 or drop back to RF=1
+For each version step (1.15, 1.16, 1.17):
 
-Option B is safer and avoids downtime, but doubles your storage usage.
+1. Stop node A, update its image tag, start node A
+2. Wait for node A to rejoin and all shards to sync to `Active`
+3. Stop node B, update its image tag, start node B
+4. Wait for node B to rejoin and all shards to sync to `Active`
+5. Verify cluster health before proceeding to the next version
 
-### SDK upgrade order
+**After reaching 1.17:**
 
-At each step, upgrade in this order:
-1. Upgrade client SDK to the new minor version
-2. Verify your application works (SDK is backward-compatible with the previous server version)
-3. Upgrade the Qdrant server
-4. Confirm everything is healthy before moving to the next minor version
+Update your SDK to 1.17.x to match.
+
+## Bottom line
+
+Swapping straight to v1.17 with replication_factor 1 risks both data loss and downtime. Budget time for 3 sequential rolling upgrades, and bump replication factor to 2 first. This is a multi-hour operation, not a quick image swap.
+
+More on replication and distributed deployment: https://search.qdrant.tech/md/documentation/operations/distributed_deployment/?s=replication-factor

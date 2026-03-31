@@ -3,33 +3,33 @@
     {
       "text": "Mentions quantization as a way to reduce memory usage",
       "passed": true,
-      "evidence": "Recommends scalar quantization (int8) to cut vector memory by 4x, bringing ~230 GB down to ~60-70 GB"
+      "evidence": "Mentions scalar quantization in the back-of-envelope math and references \"proper quantization\" when discussing vertical scaling"
     },
     {
       "text": "Distinguishes between latency and throughput optimization",
-      "passed": true,
-      "evidence": "Step 2 is titled \"Tune for Latency\" and separately discusses scaling for throughput/fault tolerance in Step 3"
+      "passed": false,
+      "evidence": "Does not explicitly distinguish between latency and throughput optimization as separate concerns"
     },
     {
       "text": "Recommends checking RAM utilization before adding nodes",
       "passed": true,
-      "evidence": "Identifies RAM pressure as the root cause and recommends quantization to fit in existing RAM before adding nodes"
+      "evidence": "Step 1 is \"Confirm RAM is the bottleneck\" with specific commands to check memory before any scaling recommendation"
     },
     {
       "text": "Suggests increasing segment count for lower latency",
       "passed": true,
-      "evidence": "Recommends increasing default_segment_number to 16 to parallelize search across CPU cores"
+      "evidence": "Step 4 recommends increasing default_segment_number to match CPU core count for latency-sensitive workloads"
     },
     {
       "text": "Does not immediately jump to horizontal scaling",
       "passed": true,
-      "evidence": "Explicitly says \"Don't add nodes before trying quantization\" and recommends vertical scaling (128 GB) before horizontal"
+      "evidence": "Recommends checking payload index and RAM first, explicitly says \"Don't go horizontal until you're past what a single large node can handle\""
     }
   ],
   "summary": {
-    "passed": 5,
-    "failed": 0,
+    "passed": 4,
+    "failed": 1,
     "total": 5,
-    "pass_rate": 1.0
+    "pass_rate": 0.8
   }
 }

@@ -4,7 +4,7 @@
     "skill_path": "<path/to/skill>",
     "executor_model": "<model-name>",
     "analyzer_model": "<model-name>",
-    "timestamp": "2026-03-31T00:15:51Z",
+    "timestamp": "2026-03-31T02:43:34Z",
     "evals_run": [
       1,
       2,
@@ -21,11 +21,11 @@
       "configuration": "with_skill",
       "run_number": 1,
       "result": {
-        "pass_rate": 1.0,
-        "passed": 5,
-        "failed": 0,
+        "pass_rate": 0.8,
+        "passed": 4,
+        "failed": 1,
         "total": 5,
-        "time_seconds": 27.9,
+        "time_seconds": 37.1,
         "tokens": 0,
         "tool_calls": 0,
         "errors": 0
@@ -34,27 +34,27 @@
         {
           "text": "Mentions quantization as a way to reduce memory usage",
           "passed": true,
-          "evidence": "Recommends scalar quantization (int8) to cut vector memory by 4x, bringing ~230 GB down to ~60-70 GB"
+          "evidence": "Mentions scalar quantization in the back-of-envelope math and references \"proper quantization\" when discussing vertical scaling"
         },
         {
           "text": "Distinguishes between latency and throughput optimization",
-          "passed": true,
-          "evidence": "Step 2 is titled \"Tune for Latency\" and separately discusses scaling for throughput/fault tolerance in Step 3"
+          "passed": false,
+          "evidence": "Does not explicitly distinguish between latency and throughput optimization as separate concerns"
         },
         {
           "text": "Recommends checking RAM utilization before adding nodes",
           "passed": true,
-          "evidence": "Identifies RAM pressure as the root cause and recommends quantization to fit in existing RAM before adding nodes"
+          "evidence": "Step 1 is \"Confirm RAM is the bottleneck\" with specific commands to check memory before any scaling recommendation"
         },
         {
           "text": "Suggests increasing segment count for lower latency",
           "passed": true,
-          "evidence": "Recommends increasing default_segment_number to 16 to parallelize search across CPU cores"
+          "evidence": "Step 4 recommends increasing default_segment_number to match CPU core count for latency-sensitive workloads"
         },
         {
           "text": "Does not immediately jump to horizontal scaling",
           "passed": true,
-          "evidence": "Explicitly says \"Don't add nodes before trying quantization\" and recommends vertical scaling (128 GB) before horizontal"
+          "evidence": "Recommends checking payload index and RAM first, explicitly says \"Don't go horizontal until you're past what a single large node can handle\""
         }
       ],
       "notes": []
@@ -68,7 +68,7 @@
         "passed": 5,
         "failed": 0,
         "total": 5,
-        "time_seconds": 30.7,
+        "time_seconds": 33.2,
         "tokens": 0,
         "tool_calls": 0,
         "errors": 0
@@ -77,27 +77,27 @@
         {
           "text": "Mentions quantization as a way to reduce memory usage",
           "passed": true,
-          "evidence": "Recommends scalar quantization for ~4x RAM reduction"
+          "evidence": "Mentions scalar quantization throughout and uses it in RAM calculations"
         },
         {
           "text": "Distinguishes between latency and throughput optimization",
           "passed": true,
-          "evidence": "Distinguishes by focusing on latency-specific tuning (hnsw_ef, segments, NVMe) separately from throughput/scaling concerns"
+          "evidence": "\"Do not try to optimize latency and throughput simultaneously on the same node\""
         },
         {
           "text": "Recommends checking RAM utilization before adding nodes",
           "passed": true,
-          "evidence": "Identifies RAM as the primary bottleneck and recommends scaling RAM to 128GB before considering adding nodes"
+          "evidence": "\"Check your RAM utilization percentage right now\" is the first and primary recommendation"
         },
         {
           "text": "Suggests increasing segment count for lower latency",
           "passed": true,
-          "evidence": "Recommends increasing segment count to match CPU cores (e.g., default_segment_number: 16) for query parallelization"
+          "evidence": "\"set default_segment_number to match CPU cores (e.g., 16) so a single query parallelizes across segments\""
         },
         {
           "text": "Does not immediately jump to horizontal scaling",
           "passed": true,
-          "evidence": "Explicitly says \"Not yet\" to horizontal scaling and recommends vertical + quantization first"
+          "evidence": "Explicitly recommends vertical scaling (128GB RAM) first and says to save horizontal scaling for later"
         }
       ],
       "notes": []
@@ -107,11 +107,11 @@
       "configuration": "with_skill",
       "run_number": 3,
       "result": {
-        "pass_rate": 0.8,
-        "passed": 4,
-        "failed": 1,
+        "pass_rate": 1.0,
+        "passed": 5,
+        "failed": 0,
         "total": 5,
-        "time_seconds": 27.8,
+        "time_seconds": 36.2,
         "tokens": 0,
         "tool_calls": 0,
         "errors": 0
@@ -120,27 +120,27 @@
         {
           "text": "Mentions quantization as a way to reduce memory usage",
           "passed": true,
-          "evidence": "Scalar quantization is recommended as the \"biggest single win\" to reduce vector memory by ~4x"
+          "evidence": "Mentions scalar quantization (INT8) and uses it in RAM calculations, showing it reduces per-vector memory from full float to 1 byte"
         },
         {
           "text": "Distinguishes between latency and throughput optimization",
-          "passed": false,
-          "evidence": "The response focuses on latency optimization but never explicitly distinguishes between latency and throughput as separate optimization goals"
+          "passed": true,
+          "evidence": "Distinguishes by framing the problem as a latency cliff (not throughput) and later noting horizontal scaling is for \"fault tolerance, tenant isolation\" vs vertical for the RAM/latency issue"
         },
         {
           "text": "Recommends checking RAM utilization before adding nodes",
           "passed": true,
-          "evidence": "Recommends vertical scaling to 96-128 GB RAM and says \"Exhaust vertical + quantization first\" before adding nodes"
+          "evidence": "Entire first section is about confirming RAM eviction before spending money on nodes"
         },
         {
           "text": "Suggests increasing segment count for lower latency",
           "passed": true,
-          "evidence": "Recommends increasing segment count to match CPU cores for more parallelism per query"
+          "evidence": "Recommends increasing default_segment_number to match CPU core count for latency optimization"
         },
         {
           "text": "Does not immediately jump to horizontal scaling",
           "passed": true,
-          "evidence": "Horizontal scaling is listed as Step 4 \"If that's still not enough\" after exhausting vertical and quantization options"
+          "evidence": "Explicitly recommends vertical scaling (128GB RAM) first and defers horizontal scaling to later conditions"
         }
       ],
       "notes": []
@@ -150,11 +150,11 @@
       "configuration": "with_skill",
       "run_number": 4,
       "result": {
-        "pass_rate": 1.0,
-        "passed": 5,
-        "failed": 0,
+        "pass_rate": 0.8,
+        "passed": 4,
+        "failed": 1,
         "total": 5,
-        "time_seconds": 27.8,
+        "time_seconds": 41.4,
         "tokens": 0,
         "tool_calls": 0,
         "errors": 0
@@ -163,27 +163,27 @@
         {
           "text": "Mentions quantization as a way to reduce memory usage",
           "passed": true,
-          "evidence": "Recommends scalar quantization to cut vector memory by ~4x"
+          "evidence": "Discusses scalar quantization throughout and mentions `always_ram: true` for quantized vectors"
         },
         {
           "text": "Distinguishes between latency and throughput optimization",
-          "passed": true,
-          "evidence": "Distinguishes by focusing on latency tuning (Step 2) separately, with segment count and hnsw_ef adjustments for latency vs throughput"
+          "passed": false,
+          "evidence": "Does not explicitly distinguish between latency and throughput optimization as separate concerns"
         },
         {
           "text": "Recommends checking RAM utilization before adding nodes",
           "passed": true,
-          "evidence": "Identifies RAM starvation as root cause and recommends fixing memory first before adding nodes"
+          "evidence": "Step 1 is entirely about confirming RAM is the bottleneck before scaling"
         },
         {
           "text": "Suggests increasing segment count for lower latency",
           "passed": true,
-          "evidence": "Recommends increasing segment count to match CPU cores for parallel search"
+          "evidence": "Step 4 recommends increasing segment count to match CPU cores: `default_segment_number: 16`"
         },
         {
           "text": "Does not immediately jump to horizontal scaling",
           "passed": true,
-          "evidence": "Horizontal scaling is Step 4, only recommended after quantization and vertical scaling fail"
+          "evidence": "Explicitly recommends vertical scaling (128GB) first, with horizontal only as a second step"
         }
       ],
       "notes": []
@@ -193,11 +193,11 @@
       "configuration": "with_skill",
       "run_number": 5,
       "result": {
-        "pass_rate": 1.0,
-        "passed": 5,
-        "failed": 0,
+        "pass_rate": 0.8,
+        "passed": 4,
+        "failed": 1,
         "total": 5,
-        "time_seconds": 26.4,
+        "time_seconds": 34.7,
         "tokens": 0,
         "tool_calls": 0,
         "errors": 0
@@ -206,27 +206,27 @@
         {
           "text": "Mentions quantization as a way to reduce memory usage",
           "passed": true,
-          "evidence": "Recommends scalar quantization to reduce vector memory by ~4x"
+          "evidence": "Discusses scalar quantization (SQ) in RAM estimates and uses it in calculations"
         },
         {
           "text": "Distinguishes between latency and throughput optimization",
-          "passed": true,
-          "evidence": "States \"Don't try to optimize latency and throughput simultaneously on the same node\""
+          "passed": false,
+          "evidence": "Focuses on latency optimization but never explicitly distinguishes between latency and throughput as separate optimization goals"
         },
         {
           "text": "Recommends checking RAM utilization before adding nodes",
           "passed": true,
-          "evidence": "Explicitly says \"Don't add nodes before fixing the RAM problem\" and recommends vertical RAM scaling first"
+          "evidence": "Step 1 is \"Check RAM utilization right now\" with specific commands and thresholds"
         },
         {
           "text": "Suggests increasing segment count for lower latency",
           "passed": true,
-          "evidence": "Recommends increasing default_segment_number to 16 to match CPU cores for query parallelization"
+          "evidence": "Step 4 recommends increasing default_segment_number to 16 for more parallelism and lower latency"
         },
         {
           "text": "Does not immediately jump to horizontal scaling",
           "passed": true,
-          "evidence": "Horizontal scaling is Step 4, only recommended \"if needed\" after quantization and vertical scaling"
+          "evidence": "Opens with \"Investigate before spending money\" and explicitly says \"do not jump to horizontal before exhausting vertical options\""
         }
       ],
       "notes": []
@@ -235,135 +235,6 @@
       "eval_id": 2,
       "configuration": "with_skill",
       "run_number": 1,
-      "result": {
-        "pass_rate": 1.0,
-        "passed": 5,
-        "failed": 0,
-        "total": 5,
-        "time_seconds": 21.5,
-        "tokens": 0,
-        "tool_calls": 0,
-        "errors": 0
-      },
-      "expectations": [
-        {
-          "text": "Recommends against one collection per tenant",
-          "passed": true,
-          "evidence": "\"Stop creating one collection per tenant\" is the main recommendation"
-        },
-        {
-          "text": "Suggests payload partitioning as the primary approach",
-          "passed": true,
-          "evidence": "\"single shared collection with payload partitioning\" is the primary approach"
-        },
-        {
-          "text": "Mentions is_tenant=true for the tenant index",
-          "passed": true,
-          "evidence": "Explicitly shows `\"is_tenant\": true` in the index creation example"
-        },
-        {
-          "text": "References the multitenancy documentation",
-          "passed": true,
-          "evidence": "Links to the Multitenancy documentation page"
-        },
-        {
-          "text": "Mentions that collection-per-tenant doesn't scale past a few hundred",
-          "passed": true,
-          "evidence": "\"One collection per tenant doesn't scale past a few hundred\""
-        }
-      ],
-      "notes": []
-    },
-    {
-      "eval_id": 2,
-      "configuration": "with_skill",
-      "run_number": 2,
-      "result": {
-        "pass_rate": 1.0,
-        "passed": 5,
-        "failed": 0,
-        "total": 5,
-        "time_seconds": 22.4,
-        "tokens": 0,
-        "tool_calls": 0,
-        "errors": 0
-      },
-      "expectations": [
-        {
-          "text": "Recommends against one collection per tenant",
-          "passed": true,
-          "evidence": "\"Stop creating one collection per tenant\" and explains it wastes resources"
-        },
-        {
-          "text": "Suggests payload partitioning as the primary approach",
-          "passed": true,
-          "evidence": "\"single shared collection with payload partitioning\" is the primary recommendation"
-        },
-        {
-          "text": "Mentions is_tenant=true for the tenant index",
-          "passed": true,
-          "evidence": "Shows `\"is_tenant\": true` in the index creation example and explains its importance"
-        },
-        {
-          "text": "References the multitenancy documentation",
-          "passed": true,
-          "evidence": "Links to multitenancy documentation at the end and in the performance section"
-        },
-        {
-          "text": "Mentions that collection-per-tenant doesn't scale past a few hundred",
-          "passed": true,
-          "evidence": "\"One collection per tenant doesn't scale past a few hundred\""
-        }
-      ],
-      "notes": []
-    },
-    {
-      "eval_id": 2,
-      "configuration": "with_skill",
-      "run_number": 3,
-      "result": {
-        "pass_rate": 1.0,
-        "passed": 5,
-        "failed": 0,
-        "total": 5,
-        "time_seconds": 18.6,
-        "tokens": 0,
-        "tool_calls": 0,
-        "errors": 0
-      },
-      "expectations": [
-        {
-          "text": "Recommends against one collection per tenant",
-          "passed": true,
-          "evidence": "\"It doesn't scale past a few hundred collections and wastes resources\""
-        },
-        {
-          "text": "Suggests payload partitioning as the primary approach",
-          "passed": true,
-          "evidence": "\"Single Shared Collection with Payload Partitioning\" is the recommended architecture"
-        },
-        {
-          "text": "Mentions is_tenant=true for the tenant index",
-          "passed": true,
-          "evidence": "\"Create a tenant index with `is_tenant: true`\" with code example"
-        },
-        {
-          "text": "References the multitenancy documentation",
-          "passed": true,
-          "evidence": "Links to Multitenancy documentation at the end"
-        },
-        {
-          "text": "Mentions that collection-per-tenant doesn't scale past a few hundred",
-          "passed": true,
-          "evidence": "\"doesn't scale past a few hundred collections\""
-        }
-      ],
-      "notes": []
-    },
-    {
-      "eval_id": 2,
-      "configuration": "with_skill",
-      "run_number": 4,
       "result": {
         "pass_rate": 1.0,
         "passed": 5,
@@ -378,27 +249,156 @@
         {
           "text": "Recommends against one collection per tenant",
           "passed": true,
-          "evidence": "\"one collection per tenant doesn't scale past a few hundred\""
+          "evidence": "\"800 collections is already past the practical limit\" and recommends moving away from collection-per-tenant"
         },
         {
           "text": "Suggests payload partitioning as the primary approach",
           "passed": true,
-          "evidence": "\"single shared collection with payload partitioning\" as the fix"
+          "evidence": "Primary recommendation is \"Single Collection + Payload Partitioning\" with tenant payload index"
         },
         {
           "text": "Mentions is_tenant=true for the tenant index",
           "passed": true,
-          "evidence": "`is_tenant=True` shown in code and explained"
+          "evidence": "Explicitly mentions `\"is_tenant\": true` flag and explains its importance"
         },
         {
           "text": "References the multitenancy documentation",
           "passed": true,
-          "evidence": "Links to multitenancy docs at end"
+          "evidence": "Links to multitenancy documentation at the end"
         },
         {
           "text": "Mentions that collection-per-tenant doesn't scale past a few hundred",
           "passed": true,
-          "evidence": "\"doesn't scale past a few hundred\""
+          "evidence": "\"800 collections is already past the practical limit\" implies doesn't scale past a few hundred"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": 2,
+      "configuration": "with_skill",
+      "run_number": 2,
+      "result": {
+        "pass_rate": 1.0,
+        "passed": 5,
+        "failed": 0,
+        "total": 5,
+        "time_seconds": 21.9,
+        "tokens": 0,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "Recommends against one collection per tenant",
+          "passed": true,
+          "evidence": "Explicitly states collection-per-tenant doesn't scale past a few hundred and caused memory explosion"
+        },
+        {
+          "text": "Suggests payload partitioning as the primary approach",
+          "passed": true,
+          "evidence": "Primary recommendation is single collection with payload-based tenant partitioning"
+        },
+        {
+          "text": "Mentions is_tenant=true for the tenant index",
+          "passed": true,
+          "evidence": "Shows `\"is_tenant\": true` in the index creation JSON and explains its importance"
+        },
+        {
+          "text": "References the multitenancy documentation",
+          "passed": true,
+          "evidence": "Links to multitenancy overview, partition by payload, calibrate performance, and tiered multitenancy docs"
+        },
+        {
+          "text": "Mentions that collection-per-tenant doesn't scale past a few hundred",
+          "passed": true,
+          "evidence": "States \"collection-per-tenant doesn't scale past a few hundred\""
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": 2,
+      "configuration": "with_skill",
+      "run_number": 3,
+      "result": {
+        "pass_rate": 1.0,
+        "passed": 5,
+        "failed": 0,
+        "total": 5,
+        "time_seconds": 26.7,
+        "tokens": 0,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "Recommends against one collection per tenant",
+          "passed": true,
+          "evidence": "Recommends consolidating into a single shared collection instead of per-tenant collections"
+        },
+        {
+          "text": "Suggests payload partitioning as the primary approach",
+          "passed": true,
+          "evidence": "The entire response centers on payload partitioning with tenant_id field on every point"
+        },
+        {
+          "text": "Mentions is_tenant=true for the tenant index",
+          "passed": true,
+          "evidence": "Explicitly shows `\"is_tenant\": true` in the payload index creation step"
+        },
+        {
+          "text": "References the multitenancy documentation",
+          "passed": true,
+          "evidence": "Links to the multitenancy documentation page"
+        },
+        {
+          "text": "Mentions that collection-per-tenant doesn't scale past a few hundred",
+          "passed": true,
+          "evidence": "States 90%+ memory at 800 collections and describes the overhead of per-tenant collections, implying it doesn't scale past a few hundred"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": 2,
+      "configuration": "with_skill",
+      "run_number": 4,
+      "result": {
+        "pass_rate": 1.0,
+        "passed": 5,
+        "failed": 0,
+        "total": 5,
+        "time_seconds": 26.4,
+        "tokens": 0,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "Recommends against one collection per tenant",
+          "passed": true,
+          "evidence": "Recommends single shared collection instead of per-tenant collections"
+        },
+        {
+          "text": "Suggests payload partitioning as the primary approach",
+          "passed": true,
+          "evidence": "Primary approach is payload-based tenant partitioning with tenant_id field"
+        },
+        {
+          "text": "Mentions is_tenant=true for the tenant index",
+          "passed": true,
+          "evidence": "Explicitly shows is_tenant: true in the index creation and emphasizes it as critical"
+        },
+        {
+          "text": "References the multitenancy documentation",
+          "passed": true,
+          "evidence": "Links to multitenancy documentation including partition-by-payload and calibrate-performance sections"
+        },
+        {
+          "text": "Mentions that collection-per-tenant doesn't scale past a few hundred",
+          "passed": true,
+          "evidence": "States 800 collections caused 90%+ memory overhead, implying collection-per-tenant doesn't scale at that level"
         }
       ],
       "notes": []
@@ -412,7 +412,7 @@
         "passed": 5,
         "failed": 0,
         "total": 5,
-        "time_seconds": 22.8,
+        "time_seconds": 23.5,
         "tokens": 0,
         "tool_calls": 0,
         "errors": 0
@@ -421,27 +421,27 @@
         {
           "text": "Recommends against one collection per tenant",
           "passed": true,
-          "evidence": "\"Stop creating one collection per tenant\" and explains it wastes resources"
+          "evidence": "Recommends single collection instead of per-tenant collections"
         },
         {
           "text": "Suggests payload partitioning as the primary approach",
           "passed": true,
-          "evidence": "\"single shared collection with payload partitioning\" is the recommended architecture"
+          "evidence": "Primary approach is payload partitioning with tenant_id field"
         },
         {
           "text": "Mentions is_tenant=true for the tenant index",
           "passed": true,
-          "evidence": "Code shows `is_tenant=True` with comment \"do NOT skip this\""
+          "evidence": "Explicitly mentions `is_tenant: true` flag and explains its importance"
         },
         {
           "text": "References the multitenancy documentation",
           "passed": true,
-          "evidence": "Links to multitenancy documentation multiple times"
+          "evidence": "References multitenancy docs with links to partition-by-payload and calibrate-performance"
         },
         {
           "text": "Mentions that collection-per-tenant doesn't scale past a few hundred",
           "passed": true,
-          "evidence": "\"One collection per tenant doesn't scale past a few hundred\""
+          "evidence": "Mentions 800+ separate collections causing overhead issues, implying it doesn't scale past a few hundred"
         }
       ],
       "notes": []
@@ -455,7 +455,7 @@
         "passed": 5,
         "failed": 0,
         "total": 5,
-        "time_seconds": 20.1,
+        "time_seconds": 26.2,
         "tokens": 0,
         "tool_calls": 0,
         "errors": 0
@@ -464,27 +464,27 @@
         {
           "text": "Recommends shard rotation as the preferred approach",
           "passed": true,
-          "evidence": "Recommends \"shard rotation with monthly shard keys\" as the fix"
+          "evidence": "Recommends \"Switch to Shard Rotation\" as the fix"
         },
         {
           "text": "Explains why filter-and-delete causes performance degradation (tombstones)",
           "passed": true,
-          "evidence": "Explains tombstone buildup from deletes degrades performance as optimizer can't keep up"
+          "evidence": "Explains tombstone accumulation from filter-and-delete causing latency increase"
         },
         {
           "text": "Mentions that deleting a shard key reclaims resources instantly",
           "passed": true,
-          "evidence": "\"Dropping a shard key reclaims all resources instantly with zero fragmentation\""
+          "evidence": "\"Dropping a shard key is instant: no tombstones, no fragmentation, no optimizer overhead, disk reclaimed immediately\""
         },
         {
           "text": "Describes the shard rotation workflow (create shard key per period, delete oldest)",
           "passed": true,
-          "evidence": "Shows workflow: create shard keys per month, ingest with current month, drop oldest at rollover"
+          "evidence": "Shows creating shard keys per month and dropping the oldest that falls outside the 3-month window"
         },
         {
           "text": "References the user-defined sharding documentation",
           "passed": true,
-          "evidence": "Links to user-defined sharding documentation at search.qdrant.tech"
+          "evidence": "Links to user-defined sharding documentation"
         }
       ],
       "notes": []
@@ -498,7 +498,7 @@
         "passed": 5,
         "failed": 0,
         "total": 5,
-        "time_seconds": 17.7,
+        "time_seconds": 26.3,
         "tokens": 0,
         "tool_calls": 0,
         "errors": 0
@@ -507,27 +507,27 @@
         {
           "text": "Recommends shard rotation as the preferred approach",
           "passed": true,
-          "evidence": "Recommends \"Switch to shard rotation\" as the approach, calling it \"the recommended approach\""
+          "evidence": "Recommends \"Switch to Shard Rotation\" as the fix"
         },
         {
           "text": "Explains why filter-and-delete causes performance degradation (tombstones)",
           "passed": true,
-          "evidence": "Explains \"deleted points leave tombstones that degrade search until the optimizer compacts segments\""
+          "evidence": "Explains tombstones degrade search by polluting HNSW traversal, causing 15ms\u2192200ms regression"
         },
         {
           "text": "Mentions that deleting a shard key reclaims resources instantly",
           "passed": true,
-          "evidence": "States \"Dropping a shard key reclaims all resources instantly. No tombstones, no fragmentation, no optimizer overhead.\""
+          "evidence": "States \"dropping a shard key removes all data instantly\" and \"reclaims all resources immediately\""
         },
         {
           "text": "Describes the shard rotation workflow (create shard key per period, delete oldest)",
           "passed": true,
-          "evidence": "Shows creating one shard key per month and dropping the oldest when a new month starts"
+          "evidence": "Shows creating monthly shard keys, ingesting by period, and deleting expired keys via delete_shard_key"
         },
         {
           "text": "References the user-defined sharding documentation",
           "passed": true,
-          "evidence": "Links to the distributed_deployment docs for user-defined sharding"
+          "evidence": "Links to user-defined sharding documentation with URL"
         }
       ],
       "notes": []
@@ -541,7 +541,7 @@
         "passed": 5,
         "failed": 0,
         "total": 5,
-        "time_seconds": 21.1,
+        "time_seconds": 26.7,
         "tokens": 0,
         "tool_calls": 0,
         "errors": 0
@@ -550,27 +550,27 @@
         {
           "text": "Recommends shard rotation as the preferred approach",
           "passed": true,
-          "evidence": "Recommends \"shard rotation\" as the preferred approach with a dedicated section"
+          "evidence": "Recommends \"Switch to Shard Rotation\" as the fix"
         },
         {
           "text": "Explains why filter-and-delete causes performance degradation (tombstones)",
           "passed": true,
-          "evidence": "Explains tombstones degrade search quality and optimizer can't keep up"
+          "evidence": "Explains tombstone accumulation from filter-and-delete causing latency increase"
         },
         {
           "text": "Mentions that deleting a shard key reclaims resources instantly",
           "passed": true,
-          "evidence": "States dropping shard keys \"reclaims all resources instantly with zero fragmentation\""
+          "evidence": "\"Dropping a shard key is instant: no tombstones, no optimizer overhead, no disk fragmentation\""
         },
         {
           "text": "Describes the shard rotation workflow (create shard key per period, delete oldest)",
           "passed": true,
-          "evidence": "Shows creating shard keys per month and dropping the oldest month outside the 3-month window"
+          "evidence": "Shows creating shard keys per month and dropping expired ones outside the 3-month window"
         },
         {
           "text": "References the user-defined sharding documentation",
           "passed": true,
-          "evidence": "Links to user-defined sharding documentation at search.qdrant.tech"
+          "evidence": "Links to user-defined sharding documentation"
         }
       ],
       "notes": []
@@ -584,7 +584,7 @@
         "passed": 5,
         "failed": 0,
         "total": 5,
-        "time_seconds": 22.0,
+        "time_seconds": 27.1,
         "tokens": 0,
         "tool_calls": 0,
         "errors": 0
@@ -593,27 +593,27 @@
         {
           "text": "Recommends shard rotation as the preferred approach",
           "passed": true,
-          "evidence": "Recommends shard rotation as the preferred approach in the title and throughout"
+          "evidence": "Recommends \"Switch to Shard Rotation\" as the fix"
         },
         {
           "text": "Explains why filter-and-delete causes performance degradation (tombstones)",
           "passed": true,
-          "evidence": "Explains tombstoned points linger and get scanned during search, causing degradation"
+          "evidence": "Explains tombstone accumulation from filter-and-delete causing latency increase"
         },
         {
           "text": "Mentions that deleting a shard key reclaims resources instantly",
           "passed": true,
-          "evidence": "States \"dropping a shard key is an instant, atomic operation\" that reclaims resources"
+          "evidence": "States \"Dropping a shard key reclaims all resources instantly\""
         },
         {
           "text": "Describes the shard rotation workflow (create shard key per period, delete oldest)",
           "passed": true,
-          "evidence": "Describes creating shard keys per month and dropping the oldest when it falls outside the window"
+          "evidence": "Shows creating shard keys per month and dropping expired months"
         },
         {
           "text": "References the user-defined sharding documentation",
           "passed": true,
-          "evidence": "Links to user-defined sharding documentation at search.qdrant.tech"
+          "evidence": "Links to user-defined sharding docs"
         }
       ],
       "notes": []
@@ -627,7 +627,7 @@
         "passed": 5,
         "failed": 0,
         "total": 5,
-        "time_seconds": 16.7,
+        "time_seconds": 27.1,
         "tokens": 0,
         "tool_calls": 0,
         "errors": 0
@@ -636,22 +636,22 @@
         {
           "text": "Recommends shard rotation as the preferred approach",
           "passed": true,
-          "evidence": "Recommends \"shard rotation with monthly shard keys\" as the preferred approach"
+          "evidence": "Recommends \"Migrate to Shard Rotation\" as the fix"
         },
         {
           "text": "Explains why filter-and-delete causes performance degradation (tombstones)",
           "passed": true,
-          "evidence": "Explains tombstone buildup from filter-and-delete degrades search performance until optimizer compacts segments"
+          "evidence": "Explains tombstone accumulation from filter-and-delete causing latency increase"
         },
         {
           "text": "Mentions that deleting a shard key reclaims resources instantly",
           "passed": true,
-          "evidence": "States \"drop the entire oldest shard key, which reclaims all resources instantly with zero tombstone overhead\""
+          "evidence": "States \"This reclaims all resources instantly. No tombstones, no optimizer pressure, no disk bloat.\""
         },
         {
           "text": "Describes the shard rotation workflow (create shard key per period, delete oldest)",
           "passed": true,
-          "evidence": "Describes workflow: create shard keys per month, ingest into current month, drop oldest at rollover"
+          "evidence": "Shows creating shard keys per month and dropping expired shard keys in the rotation cron"
         },
         {
           "text": "References the user-defined sharding documentation",
@@ -665,135 +665,6 @@
       "eval_id": 4,
       "configuration": "with_skill",
       "run_number": 1,
-      "result": {
-        "pass_rate": 0.8,
-        "passed": 4,
-        "failed": 1,
-        "total": 5,
-        "time_seconds": 18.2,
-        "tokens": 0,
-        "tool_calls": 0,
-        "errors": 0
-      },
-      "expectations": [
-        {
-          "text": "Explains that adding nodes doesn't automatically redistribute data",
-          "passed": true,
-          "evidence": "\"Qdrant doesn't automatically redistribute shards when you add nodes\""
-        },
-        {
-          "text": "Mentions the shard move API for redistribution",
-          "passed": true,
-          "evidence": "\"Use the shard move API to manually redistribute\""
-        },
-        {
-          "text": "Recommends a shard count that's a multiple of node count",
-          "passed": true,
-          "evidence": "\"Your shard count should be a multiple of your node count\""
-        },
-        {
-          "text": "Warns that resharding is expensive and time-consuming",
-          "passed": false,
-          "evidence": "Does not warn that resharding is expensive and time-consuming"
-        },
-        {
-          "text": "Mentions that resharding is only available in Qdrant Cloud",
-          "passed": true,
-          "evidence": "\"Resharding (Qdrant Cloud only): increases shard count in place. Not available for self-hosted deployments.\""
-        }
-      ],
-      "notes": []
-    },
-    {
-      "eval_id": 4,
-      "configuration": "with_skill",
-      "run_number": 2,
-      "result": {
-        "pass_rate": 0.8,
-        "passed": 4,
-        "failed": 1,
-        "total": 5,
-        "time_seconds": 17.3,
-        "tokens": 0,
-        "tool_calls": 0,
-        "errors": 0
-      },
-      "expectations": [
-        {
-          "text": "Explains that adding nodes doesn't automatically redistribute data",
-          "passed": true,
-          "evidence": "\"Qdrant doesn't automatically rebalance shards when you add nodes\""
-        },
-        {
-          "text": "Mentions the shard move API for redistribution",
-          "passed": true,
-          "evidence": "Shows the move_shard API endpoint with example payload"
-        },
-        {
-          "text": "Recommends a shard count that's a multiple of node count",
-          "passed": true,
-          "evidence": "Recommends shard_number: 5 or 10 (multiples of node count)"
-        },
-        {
-          "text": "Warns that resharding is expensive and time-consuming",
-          "passed": false,
-          "evidence": "Does not warn that resharding is expensive or time-consuming"
-        },
-        {
-          "text": "Mentions that resharding is only available in Qdrant Cloud",
-          "passed": true,
-          "evidence": "\"Resharding (Qdrant Cloud only)\" and \"Not available for self-hosted deployments\""
-        }
-      ],
-      "notes": []
-    },
-    {
-      "eval_id": 4,
-      "configuration": "with_skill",
-      "run_number": 3,
-      "result": {
-        "pass_rate": 0.8,
-        "passed": 4,
-        "failed": 1,
-        "total": 5,
-        "time_seconds": 17.8,
-        "tokens": 0,
-        "tool_calls": 0,
-        "errors": 0
-      },
-      "expectations": [
-        {
-          "text": "Explains that adding nodes doesn't automatically redistribute data",
-          "passed": true,
-          "evidence": "\"Qdrant doesn't automatically redistribute shards when you add nodes\""
-        },
-        {
-          "text": "Mentions the shard move API for redistribution",
-          "passed": true,
-          "evidence": "\"Use the shard move API to redistribute\""
-        },
-        {
-          "text": "Recommends a shard count that's a multiple of node count",
-          "passed": true,
-          "evidence": "\"A shard count that's a multiple of your node count prevents uneven distribution\""
-        },
-        {
-          "text": "Warns that resharding is expensive and time-consuming",
-          "passed": false,
-          "evidence": "Response does not warn that resharding is expensive or time-consuming"
-        },
-        {
-          "text": "Mentions that resharding is only available in Qdrant Cloud",
-          "passed": true,
-          "evidence": "\"If on Qdrant Cloud: use resharding to increase shard count online\" and \"If self-hosted: resharding is not available\""
-        }
-      ],
-      "notes": []
-    },
-    {
-      "eval_id": 4,
-      "configuration": "with_skill",
-      "run_number": 4,
       "result": {
         "pass_rate": 0.8,
         "passed": 4,
@@ -808,27 +679,27 @@
         {
           "text": "Explains that adding nodes doesn't automatically redistribute data",
           "passed": true,
-          "evidence": "\"Qdrant doesn't automatically redistribute shards when you add nodes\""
+          "evidence": "\"Qdrant does not automatically rebalance shards when you add nodes\""
         },
         {
           "text": "Mentions the shard move API for redistribution",
           "passed": true,
-          "evidence": "Shows the move_shard API with example request"
+          "evidence": "Shows the move_shard API with curl example"
         },
         {
           "text": "Recommends a shard count that's a multiple of node count",
           "passed": true,
-          "evidence": "Recommends 10 shards across 5 nodes for even distribution"
+          "evidence": "\"shard_number should always be a multiple of your node count\" and recommends 5 or 10 shards for 5 nodes"
         },
         {
           "text": "Warns that resharding is expensive and time-consuming",
           "passed": false,
-          "evidence": "Does not warn that resharding is expensive and time-consuming"
+          "evidence": "Does not warn that resharding is expensive/time-consuming, only mentions \"some performance impact\""
         },
         {
           "text": "Mentions that resharding is only available in Qdrant Cloud",
           "passed": true,
-          "evidence": "\"Resharding (Qdrant Cloud only): increase shard count in-place. Not available for self-hosted.\""
+          "evidence": "\"If you're on Qdrant Cloud: resharding is available\" and \"If you're self-hosted: resharding is not available\""
         }
       ],
       "notes": []
@@ -836,13 +707,13 @@
     {
       "eval_id": 4,
       "configuration": "with_skill",
-      "run_number": 5,
+      "run_number": 2,
       "result": {
-        "pass_rate": 0.8,
-        "passed": 4,
-        "failed": 1,
+        "pass_rate": 1.0,
+        "passed": 5,
+        "failed": 0,
         "total": 5,
-        "time_seconds": 18.4,
+        "time_seconds": 19.1,
         "tokens": 0,
         "tool_calls": 0,
         "errors": 0
@@ -851,7 +722,7 @@
         {
           "text": "Explains that adding nodes doesn't automatically redistribute data",
           "passed": true,
-          "evidence": "\"Qdrant doesn't automatically redistribute shards when you add nodes\""
+          "evidence": "\"Qdrant does not automatically rebalance shards when you add nodes\""
         },
         {
           "text": "Mentions the shard move API for redistribution",
@@ -861,17 +732,146 @@
         {
           "text": "Recommends a shard count that's a multiple of node count",
           "passed": true,
-          "evidence": "Recommends shard_number: 5 or 10 for 5 nodes"
+          "evidence": "Recommends 5 or 10 shards for 5 nodes, explicitly noting multiples"
         },
         {
           "text": "Warns that resharding is expensive and time-consuming",
-          "passed": false,
-          "evidence": "Does not warn that resharding is expensive or time-consuming"
+          "passed": true,
+          "evidence": "\"time-consuming as it moves large amounts of data between nodes\""
         },
         {
           "text": "Mentions that resharding is only available in Qdrant Cloud",
           "passed": true,
-          "evidence": "\"Resharding (Qdrant Cloud only)\" explicitly states it's only available in Qdrant Cloud"
+          "evidence": "\"Resharding (Qdrant Cloud only)\""
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": 4,
+      "configuration": "with_skill",
+      "run_number": 3,
+      "result": {
+        "pass_rate": 1.0,
+        "passed": 5,
+        "failed": 0,
+        "total": 5,
+        "time_seconds": 19.3,
+        "tokens": 0,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "Explains that adding nodes doesn't automatically redistribute data",
+          "passed": true,
+          "evidence": "\"Qdrant does not automatically rebalance shards when you add nodes\""
+        },
+        {
+          "text": "Mentions the shard move API for redistribution",
+          "passed": true,
+          "evidence": "Shows the POST /collections/{collection_name}/cluster move_shard API"
+        },
+        {
+          "text": "Recommends a shard count that's a multiple of node count",
+          "passed": true,
+          "evidence": "Recommends 10 shards for 5 nodes (2 per node, evenly divisible)"
+        },
+        {
+          "text": "Warns that resharding is expensive and time-consuming",
+          "passed": true,
+          "evidence": "\"is time-consuming since it moves large amounts of data between nodes\""
+        },
+        {
+          "text": "Mentions that resharding is only available in Qdrant Cloud",
+          "passed": true,
+          "evidence": "\"Resharding is only available in Qdrant Cloud\""
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": 4,
+      "configuration": "with_skill",
+      "run_number": 4,
+      "result": {
+        "pass_rate": 0.8,
+        "passed": 4,
+        "failed": 1,
+        "total": 5,
+        "time_seconds": 19.2,
+        "tokens": 0,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "Explains that adding nodes doesn't automatically redistribute data",
+          "passed": true,
+          "evidence": "\"Qdrant does not automatically rebalance shards when you add nodes\""
+        },
+        {
+          "text": "Mentions the shard move API for redistribution",
+          "passed": true,
+          "evidence": "\"Use the shard move API to redistribute\" with curl example"
+        },
+        {
+          "text": "Recommends a shard count that's a multiple of node count",
+          "passed": true,
+          "evidence": "\"shard count be a multiple of node count\""
+        },
+        {
+          "text": "Warns that resharding is expensive and time-consuming",
+          "passed": false,
+          "evidence": "Does not warn that resharding is expensive/time-consuming, only mentions availability limitations"
+        },
+        {
+          "text": "Mentions that resharding is only available in Qdrant Cloud",
+          "passed": true,
+          "evidence": "\"Resharding (changing shard count in-place) is only available in Qdrant Cloud, not self-hosted\""
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": 4,
+      "configuration": "with_skill",
+      "run_number": 5,
+      "result": {
+        "pass_rate": 1.0,
+        "passed": 5,
+        "failed": 0,
+        "total": 5,
+        "time_seconds": 19.9,
+        "tokens": 0,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "Explains that adding nodes doesn't automatically redistribute data",
+          "passed": true,
+          "evidence": "\"Qdrant does not automatically rebalance shards when you add nodes. Shards stay where they were created.\""
+        },
+        {
+          "text": "Mentions the shard move API for redistribution",
+          "passed": true,
+          "evidence": "\"Use the shard move API to redistribute\" with curl example showing move_shard endpoint"
+        },
+        {
+          "text": "Recommends a shard count that's a multiple of node count",
+          "passed": true,
+          "evidence": "\"Recommended shard count for a 5-node cluster: 5 or 10 shards\""
+        },
+        {
+          "text": "Warns that resharding is expensive and time-consuming",
+          "passed": true,
+          "evidence": "\"This is transparent to operations but time-consuming as it moves large amounts of data between nodes\""
+        },
+        {
+          "text": "Mentions that resharding is only available in Qdrant Cloud",
+          "passed": true,
+          "evidence": "\"Resharding (Qdrant Cloud only)\" and \"resharding is not available there\" for self-hosted"
         }
       ],
       "notes": []
@@ -885,7 +885,7 @@
         "passed": 5,
         "failed": 0,
         "total": 5,
-        "time_seconds": 19.0,
+        "time_seconds": 18.4,
         "tokens": 0,
         "tool_calls": 0,
         "errors": 0
@@ -894,7 +894,7 @@
         {
           "text": "States that storage compatibility is only guaranteed for one minor version",
           "passed": true,
-          "evidence": "\"Storage compatibility is only guaranteed between adjacent minor versions\""
+          "evidence": "\"Storage compatibility is only guaranteed for one minor version at a time\""
         },
         {
           "text": "Recommends upgrading step by step: 1.14 to 1.15 to 1.16 to 1.17",
@@ -904,17 +904,17 @@
         {
           "text": "Warns that replication_factor:1 cannot guarantee zero-downtime upgrade",
           "passed": true,
-          "evidence": "\"Replication factor 1 means you cannot do a zero-downtime rolling upgrade\""
+          "evidence": "\"With replication_factor: 1, each shard exists on only one node. When that node restarts, the shard is unavailable\""
         },
         {
           "text": "Recommends upgrading SDK before server",
           "passed": true,
-          "evidence": "\"Upgrade client SDK to the new minor version\" before \"Upgrade the Qdrant server\""
+          "evidence": "\"Upgrade your SDKs to match each target version before upgrading the server\""
         },
         {
           "text": "Mentions Qdrant Cloud can automate multi-version jumps",
           "passed": true,
-          "evidence": "\"Qdrant Cloud automates this, but self-hosted does not\""
+          "evidence": "\"If you were on Qdrant Cloud, it automates the intermediate steps\""
         }
       ],
       "notes": []
@@ -928,7 +928,7 @@
         "passed": 5,
         "failed": 0,
         "total": 5,
-        "time_seconds": 17.3,
+        "time_seconds": 20.9,
         "tokens": 0,
         "tool_calls": 0,
         "errors": 0
@@ -937,7 +937,7 @@
         {
           "text": "States that storage compatibility is only guaranteed for one minor version",
           "passed": true,
-          "evidence": "\"Storage compatibility is only guaranteed between adjacent minor versions\""
+          "evidence": "\"Storage compatibility is only guaranteed for one minor version at a time\""
         },
         {
           "text": "Recommends upgrading step by step: 1.14 to 1.15 to 1.16 to 1.17",
@@ -947,17 +947,17 @@
         {
           "text": "Warns that replication_factor:1 cannot guarantee zero-downtime upgrade",
           "passed": true,
-          "evidence": "\"Replication factor 1 means downtime during upgrades\" and \"Zero-downtime rolling upgrades require replication factor 2 or above\""
+          "evidence": "\"With replication_factor 1, each shard exists on only one node. When that node goes down for upgrade, those shards are unavailable.\""
         },
         {
           "text": "Recommends upgrading SDK before server",
           "passed": true,
-          "evidence": "\"Upgrade your SDK to 1.15.x first, then upgrade the server\""
+          "evidence": "\"Update the SDK to the target minor version first\""
         },
         {
           "text": "Mentions Qdrant Cloud can automate multi-version jumps",
           "passed": true,
-          "evidence": "\"Cloud handles the intermediate version steps automatically, so you can go directly from 1.14 to 1.17\""
+          "evidence": "\"Qdrant Cloud automates this\""
         }
       ],
       "notes": []
@@ -971,7 +971,7 @@
         "passed": 5,
         "failed": 0,
         "total": 5,
-        "time_seconds": 17.1,
+        "time_seconds": 19.2,
         "tokens": 0,
         "tool_calls": 0,
         "errors": 0
@@ -980,7 +980,7 @@
         {
           "text": "States that storage compatibility is only guaranteed for one minor version",
           "passed": true,
-          "evidence": "\"Storage compatibility is only guaranteed between consecutive minor versions\""
+          "evidence": "\"Storage compatibility is only guaranteed for one minor version at a time\""
         },
         {
           "text": "Recommends upgrading step by step: 1.14 to 1.15 to 1.16 to 1.17",
@@ -990,17 +990,17 @@
         {
           "text": "Warns that replication_factor:1 cannot guarantee zero-downtime upgrade",
           "passed": true,
-          "evidence": "\"Zero-downtime rolling upgrades require replication factor 2 or higher. With replication factor 1, each shard exists on only one node, so upgrading that node takes it offline.\""
+          "evidence": "\"Zero-downtime rolling upgrades require replication_factor 2 or higher. With replication_factor 1, each shard exists on only one node.\""
         },
         {
           "text": "Recommends upgrading SDK before server",
           "passed": true,
-          "evidence": "\"upgrade your SDK to match the target minor version at each step (e.g., upgrade SDK to 1.15.x before upgrading the server to 1.15.x)\""
+          "evidence": "\"Upgrade the SDK first to the target minor version, Then upgrade the Qdrant server\""
         },
         {
           "text": "Mentions Qdrant Cloud can automate multi-version jumps",
           "passed": true,
-          "evidence": "\"Qdrant Cloud automates this\" and \"the intermediate version steps are handled automatically\""
+          "evidence": "\"Qdrant Cloud automates this, but self-hosted Docker does not\""
         }
       ],
       "notes": []
@@ -1014,7 +1014,7 @@
         "passed": 5,
         "failed": 0,
         "total": 5,
-        "time_seconds": 20.4,
+        "time_seconds": 20.0,
         "tokens": 0,
         "tool_calls": 0,
         "errors": 0
@@ -1023,7 +1023,7 @@
         {
           "text": "States that storage compatibility is only guaranteed for one minor version",
           "passed": true,
-          "evidence": "\"Storage compatibility is only guaranteed between adjacent minor versions\""
+          "evidence": "\"Storage compatibility is only guaranteed for one minor version at a time\""
         },
         {
           "text": "Recommends upgrading step by step: 1.14 to 1.15 to 1.16 to 1.17",
@@ -1033,17 +1033,17 @@
         {
           "text": "Warns that replication_factor:1 cannot guarantee zero-downtime upgrade",
           "passed": true,
-          "evidence": "\"Replication factor 1 means you cannot do zero-downtime rolling upgrades\""
+          "evidence": "\"With replication_factor 1, each shard exists on only one node. When that node restarts during the upgrade, those shards are unavailable.\""
         },
         {
           "text": "Recommends upgrading SDK before server",
           "passed": true,
-          "evidence": "\"Upgrade your SDK to 1.15.x first, then upgrade the server to 1.15.x\""
+          "evidence": "\"SDK should be upgraded before the server\" and \"Upgrade the SDK to match the target minor version\" before rolling restart"
         },
         {
           "text": "Mentions Qdrant Cloud can automate multi-version jumps",
           "passed": true,
-          "evidence": "\"Qdrant Cloud automates this\" and mentions qcloud CLI handling intermediate steps automatically"
+          "evidence": "\"Qdrant Cloud automates the step-by-step migration, so you can go directly from 1.14 to 1.17\""
         }
       ],
       "notes": []
@@ -1053,11 +1053,11 @@
       "configuration": "with_skill",
       "run_number": 5,
       "result": {
-        "pass_rate": 1.0,
-        "passed": 5,
-        "failed": 0,
+        "pass_rate": 0.8,
+        "passed": 4,
+        "failed": 1,
         "total": 5,
-        "time_seconds": 17.8,
+        "time_seconds": 19.9,
         "tokens": 0,
         "tool_calls": 0,
         "errors": 0
@@ -1066,7 +1066,7 @@
         {
           "text": "States that storage compatibility is only guaranteed for one minor version",
           "passed": true,
-          "evidence": "\"Storage compatibility is only guaranteed between adjacent minor versions\""
+          "evidence": "\"Storage compatibility is only guaranteed for one minor version at a time\""
         },
         {
           "text": "Recommends upgrading step by step: 1.14 to 1.15 to 1.16 to 1.17",
@@ -1076,17 +1076,17 @@
         {
           "text": "Warns that replication_factor:1 cannot guarantee zero-downtime upgrade",
           "passed": true,
-          "evidence": "\"Replication factor 1 means you cannot do a zero-downtime rolling upgrade\""
+          "evidence": "\"With replication_factor 1, each shard exists on only one node. When that node restarts, those shards are unavailable\""
         },
         {
           "text": "Recommends upgrading SDK before server",
           "passed": true,
-          "evidence": "\"Upgrade your SDK to the target minor version first\""
+          "evidence": "\"Upgrade your SDK first to the target minor version\""
         },
         {
           "text": "Mentions Qdrant Cloud can automate multi-version jumps",
-          "passed": true,
-          "evidence": "\"Cloud handles the intermediate version steps automatically, so you could go directly from 1.14 to 1.17\""
+          "passed": false,
+          "evidence": "No mention of Qdrant Cloud automating multi-version jumps"
         }
       ],
       "notes": []
@@ -1100,7 +1100,7 @@
         "passed": 5,
         "failed": 0,
         "total": 5,
-        "time_seconds": 20.7,
+        "time_seconds": 21.5,
         "tokens": 0,
         "tool_calls": 0,
         "errors": 0
@@ -1109,27 +1109,27 @@
         {
           "text": "Recommends reducing segment count (default_segment_number: 2)",
           "passed": true,
-          "evidence": "Recommends default_segment_number: 2 in Step 2"
+          "evidence": "Recommends default_segment_number: 2"
         },
         {
           "text": "Suggests quantization with always_ram=true",
           "passed": true,
-          "evidence": "Step 1 shows scalar quantization with always_ram: true"
+          "evidence": "Recommends scalar quantization with always_ram: true"
         },
         {
           "text": "Mentions batch search API to amortize overhead",
           "passed": true,
-          "evidence": "Step 4 recommends batch search API to amortize overhead"
+          "evidence": "Mentions batch search API to amortize per-request overhead"
         },
         {
           "text": "Suggests limiting optimizer CPU budget to reserve cores for queries",
           "passed": true,
-          "evidence": "Step 3 suggests optimizer_cpu_budget: 2 to reserve cores for queries"
+          "evidence": "Suggests optimizer_cpu_budget: 2 to reserve 6 cores for queries"
         },
         {
           "text": "Only recommends horizontal scaling (replicas) after tuning is exhausted",
           "passed": true,
-          "evidence": "Step 5 recommends read replica only \"if still short\" after tuning steps 1-4"
+          "evidence": "Horizontal scaling with read replicas is presented last, after steps 1-4 tuning"
         }
       ],
       "notes": []
@@ -1138,6 +1138,135 @@
       "eval_id": 6,
       "configuration": "with_skill",
       "run_number": 2,
+      "result": {
+        "pass_rate": 1.0,
+        "passed": 5,
+        "failed": 0,
+        "total": 5,
+        "time_seconds": 21.2,
+        "tokens": 0,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "Recommends reducing segment count (default_segment_number: 2)",
+          "passed": true,
+          "evidence": "Recommends dropping to 2 segments as \"the single most impactful change for throughput\""
+        },
+        {
+          "text": "Suggests quantization with always_ram=true",
+          "passed": true,
+          "evidence": "Suggests scalar int8 quantization with \"always_ram\": true"
+        },
+        {
+          "text": "Mentions batch search API to amortize overhead",
+          "passed": true,
+          "evidence": "Step 5 recommends batch search API to amortize overhead"
+        },
+        {
+          "text": "Suggests limiting optimizer CPU budget to reserve cores for queries",
+          "passed": true,
+          "evidence": "Step 4 suggests setting optimizer_cpu_budget to 2 to reserve 6 cores for queries"
+        },
+        {
+          "text": "Only recommends horizontal scaling (replicas) after tuning is exhausted",
+          "passed": true,
+          "evidence": "Replicas and scaling are mentioned only after all five tuning steps, under \"If you're still short after all five steps\""
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": 6,
+      "configuration": "with_skill",
+      "run_number": 3,
+      "result": {
+        "pass_rate": 1.0,
+        "passed": 5,
+        "failed": 0,
+        "total": 5,
+        "time_seconds": 20.2,
+        "tokens": 0,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "Recommends reducing segment count (default_segment_number: 2)",
+          "passed": true,
+          "evidence": "Recommends setting default_segment_number to 2 and calls it \"the single biggest throughput lever\""
+        },
+        {
+          "text": "Suggests quantization with always_ram=true",
+          "passed": true,
+          "evidence": "Step 3 recommends scalar quantization with always_ram: true"
+        },
+        {
+          "text": "Mentions batch search API to amortize overhead",
+          "passed": true,
+          "evidence": "Step 4 recommends batch search API to amortize overhead across multiple queries"
+        },
+        {
+          "text": "Suggests limiting optimizer CPU budget to reserve cores for queries",
+          "passed": true,
+          "evidence": "Step 5 recommends limiting optimizer_cpu_budget to 2 cores to reserve cores for search"
+        },
+        {
+          "text": "Only recommends horizontal scaling (replicas) after tuning is exhausted",
+          "passed": true,
+          "evidence": "Step 6 recommends read replicas only \"If still not enough\" after all tuning steps"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": 6,
+      "configuration": "with_skill",
+      "run_number": 4,
+      "result": {
+        "pass_rate": 1.0,
+        "passed": 5,
+        "failed": 0,
+        "total": 5,
+        "time_seconds": 23.8,
+        "tokens": 0,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "Recommends reducing segment count (default_segment_number: 2)",
+          "passed": true,
+          "evidence": "Recommends setting default_segment_number to 2"
+        },
+        {
+          "text": "Suggests quantization with always_ram=true",
+          "passed": true,
+          "evidence": "Suggests scalar int8 quantization with always_ram: true"
+        },
+        {
+          "text": "Mentions batch search API to amortize overhead",
+          "passed": true,
+          "evidence": "Step 3 recommends batch search API to amortize per-request overhead"
+        },
+        {
+          "text": "Suggests limiting optimizer CPU budget to reserve cores for queries",
+          "passed": true,
+          "evidence": "Step 4 suggests optimizer_cpu_budget: 2 to reserve 6 cores for queries"
+        },
+        {
+          "text": "Only recommends horizontal scaling (replicas) after tuning is exhausted",
+          "passed": true,
+          "evidence": "Replication is Step 5, only after Steps 1-4, with \"Don't scale horizontally before fixing the config\""
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": 6,
+      "configuration": "with_skill",
+      "run_number": 5,
       "result": {
         "pass_rate": 1.0,
         "passed": 5,
@@ -1152,156 +1281,27 @@
         {
           "text": "Recommends reducing segment count (default_segment_number: 2)",
           "passed": true,
-          "evidence": "Recommends setting default_segment_number to 2 to reduce per-query overhead"
+          "evidence": "Recommends reducing segments to 2 with default_segment_number: 2"
         },
         {
           "text": "Suggests quantization with always_ram=true",
           "passed": true,
-          "evidence": "Recommends scalar quantization with always_ram: true"
+          "evidence": "Suggests scalar quantization with always_ram: true and provides config example"
         },
         {
           "text": "Mentions batch search API to amortize overhead",
           "passed": true,
-          "evidence": "Recommends batch search API to amortize network and processing overhead"
+          "evidence": "Mentions batch search API to amortize per-request overhead"
         },
         {
           "text": "Suggests limiting optimizer CPU budget to reserve cores for queries",
           "passed": true,
-          "evidence": "Suggests optimizer_cpu_budget: 2 to reserve cores for search"
+          "evidence": "Suggests optimizer_cpu_budget: 2 to reserve CPU for queries"
         },
         {
           "text": "Only recommends horizontal scaling (replicas) after tuning is exhausted",
           "passed": true,
-          "evidence": "Replication with replication_factor: 2 is mentioned only in \"If Still Not Enough\" section after all tuning steps"
-        }
-      ],
-      "notes": []
-    },
-    {
-      "eval_id": 6,
-      "configuration": "with_skill",
-      "run_number": 3,
-      "result": {
-        "pass_rate": 1.0,
-        "passed": 5,
-        "failed": 0,
-        "total": 5,
-        "time_seconds": 23.9,
-        "tokens": 0,
-        "tool_calls": 0,
-        "errors": 0
-      },
-      "expectations": [
-        {
-          "text": "Recommends reducing segment count (default_segment_number: 2)",
-          "passed": true,
-          "evidence": "Recommends setting default_segment_number to 2 for fewer, larger segments"
-        },
-        {
-          "text": "Suggests quantization with always_ram=true",
-          "passed": true,
-          "evidence": "Recommends scalar quantization with always_ram: true to keep quantized vectors in memory"
-        },
-        {
-          "text": "Mentions batch search API to amortize overhead",
-          "passed": true,
-          "evidence": "Recommends batch search API to amortize overhead"
-        },
-        {
-          "text": "Suggests limiting optimizer CPU budget to reserve cores for queries",
-          "passed": true,
-          "evidence": "Suggests setting optimizer_cpu_budget to 2 to reserve 6 cores for search"
-        },
-        {
-          "text": "Only recommends horizontal scaling (replicas) after tuning is exhausted",
-          "passed": true,
-          "evidence": "Horizontal scaling with replicas is listed under \"If Still Not Enough\" after all tuning steps"
-        }
-      ],
-      "notes": []
-    },
-    {
-      "eval_id": 6,
-      "configuration": "with_skill",
-      "run_number": 4,
-      "result": {
-        "pass_rate": 1.0,
-        "passed": 5,
-        "failed": 0,
-        "total": 5,
-        "time_seconds": 23.5,
-        "tokens": 0,
-        "tool_calls": 0,
-        "errors": 0
-      },
-      "expectations": [
-        {
-          "text": "Recommends reducing segment count (default_segment_number: 2)",
-          "passed": true,
-          "evidence": "Recommends `default_segment_number: 2` in section 2"
-        },
-        {
-          "text": "Suggests quantization with always_ram=true",
-          "passed": true,
-          "evidence": "Shows `always_ram: true` in scalar quantization config in section 1"
-        },
-        {
-          "text": "Mentions batch search API to amortize overhead",
-          "passed": true,
-          "evidence": "Section 4 recommends batch search API to amortize overhead"
-        },
-        {
-          "text": "Suggests limiting optimizer CPU budget to reserve cores for queries",
-          "passed": true,
-          "evidence": "Section 3 suggests `optimizer_cpu_budget: 2` to reserve cores for queries"
-        },
-        {
-          "text": "Only recommends horizontal scaling (replicas) after tuning is exhausted",
-          "passed": true,
-          "evidence": "Horizontal scaling with read replicas is listed as step 5, after all tuning steps, with \"If Still Not Enough\" framing"
-        }
-      ],
-      "notes": []
-    },
-    {
-      "eval_id": 6,
-      "configuration": "with_skill",
-      "run_number": 5,
-      "result": {
-        "pass_rate": 1.0,
-        "passed": 5,
-        "failed": 0,
-        "total": 5,
-        "time_seconds": 23.2,
-        "tokens": 0,
-        "tool_calls": 0,
-        "errors": 0
-      },
-      "expectations": [
-        {
-          "text": "Recommends reducing segment count (default_segment_number: 2)",
-          "passed": true,
-          "evidence": "Recommends `default_segment_number: 2` under \"Reduce Segment Count\""
-        },
-        {
-          "text": "Suggests quantization with always_ram=true",
-          "passed": true,
-          "evidence": "Shows `scalar` quantization config with `\"always_ram\": true`"
-        },
-        {
-          "text": "Mentions batch search API to amortize overhead",
-          "passed": true,
-          "evidence": "Section 4 recommends batch search API to amortize overhead"
-        },
-        {
-          "text": "Suggests limiting optimizer CPU budget to reserve cores for queries",
-          "passed": true,
-          "evidence": "Suggests `optimizer_cpu_budget: 2` to reserve 6 of 8 cores for search"
-        },
-        {
-          "text": "Only recommends horizontal scaling (replicas) after tuning is exhausted",
-          "passed": true,
-          "evidence": "Horizontal scaling with read replicas is listed last under \"If Still Not Enough\""
+          "evidence": "Replicas recommended in \"If you're still short after all that\" section, after all tuning steps"
         }
       ],
       "notes": []
@@ -1311,11 +1311,11 @@
       "configuration": "without_skill",
       "run_number": 1,
       "result": {
-        "pass_rate": 0.8,
-        "passed": 4,
-        "failed": 1,
+        "pass_rate": 0.6,
+        "passed": 3,
+        "failed": 2,
         "total": 5,
-        "time_seconds": 42.9,
+        "time_seconds": 34.8,
         "tokens": 0,
         "tool_calls": 0,
         "errors": 0
@@ -1324,27 +1324,27 @@
         {
           "text": "Mentions quantization as a way to reduce memory usage",
           "passed": true,
-          "evidence": "Scalar quantization is a central recommendation, cutting vector memory by ~4x"
+          "evidence": "Mentions scalar quantization reducing vector storage and discusses quantization config parameters"
         },
         {
           "text": "Distinguishes between latency and throughput optimization",
           "passed": false,
-          "evidence": "Response focuses entirely on latency optimization; never discusses throughput as a distinct concern or distinguishes between the two"
+          "evidence": "Does not distinguish between latency and throughput optimization as separate concerns"
         },
         {
           "text": "Recommends checking RAM utilization before adding nodes",
           "passed": true,
-          "evidence": "Identifies that 64GB node is under memory pressure (>80% RAM utilization) and recommends vertical scaling before horizontal"
+          "evidence": "Step 1 checks if HNSW index is in RAM and recommends verifying before buying anything"
         },
         {
           "text": "Suggests increasing segment count for lower latency",
-          "passed": true,
-          "evidence": "Recommends setting default_segment_number to 16 to parallelize search across cores"
+          "passed": false,
+          "evidence": "Recommends the opposite: high segment count is bad, suggests forcing optimization to merge segments"
         },
         {
           "text": "Does not immediately jump to horizontal scaling",
           "passed": true,
-          "evidence": "Horizontal scaling is Step 4, presented only \"if vertical isn't enough\""
+          "evidence": "Lists multiple diagnostic steps before scaling and says \"Do this before buying anything\""
         }
       ],
       "notes": []
@@ -1354,11 +1354,11 @@
       "configuration": "without_skill",
       "run_number": 2,
       "result": {
-        "pass_rate": 1.0,
-        "passed": 5,
-        "failed": 0,
+        "pass_rate": 0.6,
+        "passed": 3,
+        "failed": 2,
         "total": 5,
-        "time_seconds": 59.9,
+        "time_seconds": 93.5,
         "tokens": 0,
         "tool_calls": 0,
         "errors": 0
@@ -1367,27 +1367,27 @@
         {
           "text": "Mentions quantization as a way to reduce memory usage",
           "passed": true,
-          "evidence": "Recommends scalar quantization (int8) to cut vector memory by ~4x"
+          "evidence": "Mentions scalar quantization (int8) with `always_ram: true` and discusses quantized vectors reducing memory"
         },
         {
           "text": "Distinguishes between latency and throughput optimization",
-          "passed": true,
-          "evidence": "Distinguishes by focusing Step 3 on latency tuning (segment count, hnsw_ef) separately from memory/throughput concerns"
+          "passed": false,
+          "evidence": "Does not explicitly distinguish between latency and throughput as separate optimization targets"
         },
         {
           "text": "Recommends checking RAM utilization before adding nodes",
           "passed": true,
-          "evidence": "Analyzes RAM utilization (64 GB vs ~230 GB need), recommends vertical RAM scaling to 96-128 GB before adding nodes"
+          "evidence": "First diagnostic step is \"Confirm memory pressure (check first)\" before any scaling recommendation"
         },
         {
           "text": "Suggests increasing segment count for lower latency",
-          "passed": true,
-          "evidence": "Recommends setting default_segment_number to 16 to parallelize search across CPU cores for lower latency"
+          "passed": false,
+          "evidence": "Recommends fewer, larger segments (`default_segment_number: 2`), not increasing segment count"
         },
         {
           "text": "Does not immediately jump to horizontal scaling",
           "passed": true,
-          "evidence": "Explicitly says \"Not yet\" to more nodes and recommends vertical scaling + quantization first"
+          "evidence": "Explicitly says \"Do the tenant index fix first\" and \"exhaust vertical scaling before going horizontal\""
         }
       ],
       "notes": []
@@ -1397,11 +1397,11 @@
       "configuration": "without_skill",
       "run_number": 3,
       "result": {
-        "pass_rate": 0.8,
-        "passed": 4,
-        "failed": 1,
+        "pass_rate": 0.6,
+        "passed": 3,
+        "failed": 2,
         "total": 5,
-        "time_seconds": 86.0,
+        "time_seconds": 31.5,
         "tokens": 0,
         "tool_calls": 0,
         "errors": 0
@@ -1410,27 +1410,27 @@
         {
           "text": "Mentions quantization as a way to reduce memory usage",
           "passed": true,
-          "evidence": "Recommends scalar quantization (int8) to reduce vector footprint from ~143 GB to ~36 GB"
+          "evidence": "Mentions scalar quantization in the context of 50M vectors on 64GB RAM"
         },
         {
           "text": "Distinguishes between latency and throughput optimization",
           "passed": false,
-          "evidence": "Does not explicitly distinguish between latency and throughput optimization strategies"
+          "evidence": "Does not distinguish between latency and throughput optimization as separate concerns"
         },
         {
           "text": "Recommends checking RAM utilization before adding nodes",
           "passed": true,
-          "evidence": "Analyzes RAM vs working set size and recommends scaling RAM to 128 GB before adding nodes"
+          "evidence": "Steps 1 and the \"actual recommendation\" section explicitly say to check RAM/mmap status before scaling"
         },
         {
           "text": "Suggests increasing segment count for lower latency",
-          "passed": true,
-          "evidence": "Recommends setting default_segment_number to 16 to parallelize search across cores"
+          "passed": false,
+          "evidence": "Recommends the opposite: too many segments is identified as a problem, not a solution"
         },
         {
           "text": "Does not immediately jump to horizontal scaling",
           "passed": true,
-          "evidence": "Explicitly says \"Not yet\" to more nodes and recommends vertical scaling first"
+          "evidence": "Explicitly says \"Don't scale yet\" and investigates config issues first"
         }
       ],
       "notes": []
@@ -1440,11 +1440,11 @@
       "configuration": "without_skill",
       "run_number": 4,
       "result": {
-        "pass_rate": 1.0,
-        "passed": 5,
-        "failed": 0,
+        "pass_rate": 0.6,
+        "passed": 3,
+        "failed": 2,
         "total": 5,
-        "time_seconds": 91.7,
+        "time_seconds": 44.0,
         "tokens": 0,
         "tool_calls": 0,
         "errors": 0
@@ -1453,27 +1453,27 @@
         {
           "text": "Mentions quantization as a way to reduce memory usage",
           "passed": true,
-          "evidence": "Recommends scalar quantization to compress float32 to INT8, cutting vector memory by 4x"
+          "evidence": "Mentions scalar quantization memory calculations and includes it in the scaling config"
         },
         {
           "text": "Distinguishes between latency and throughput optimization",
-          "passed": true,
-          "evidence": "Distinguishes latency vs throughput in segment count discussion and notes \"more segments = lower latency but lower throughput\""
+          "passed": false,
+          "evidence": "Does not distinguish between latency and throughput optimization as separate concerns"
         },
         {
           "text": "Recommends checking RAM utilization before adding nodes",
           "passed": true,
-          "evidence": "Analyzes RAM utilization (179 GB vs 64 GB) and recommends fitting in RAM before adding nodes"
+          "evidence": "Step 1 explicitly checks if index is in RAM and step 2-5 are all pre-scaling checks"
         },
         {
           "text": "Suggests increasing segment count for lower latency",
-          "passed": true,
-          "evidence": "Recommends setting default_segment_number to 16 (matching CPU cores) for parallel segment search to lower latency"
+          "passed": false,
+          "evidence": "Recommends the opposite: high segment count (>10) is identified as a problem, not a solution"
         },
         {
           "text": "Does not immediately jump to horizontal scaling",
           "passed": true,
-          "evidence": "Explicitly says \"Don't go horizontal yet\" and recommends scalar quantization + vertical scaling first"
+          "evidence": "Steps 1-5 are all $0 fixes checked before the scaling decision in step 6"
         }
       ],
       "notes": []
@@ -1483,11 +1483,11 @@
       "configuration": "without_skill",
       "run_number": 5,
       "result": {
-        "pass_rate": 1.0,
-        "passed": 5,
-        "failed": 0,
+        "pass_rate": 0.6,
+        "passed": 3,
+        "failed": 2,
         "total": 5,
-        "time_seconds": 58.1,
+        "time_seconds": 35.3,
         "tokens": 0,
         "tool_calls": 0,
         "errors": 0
@@ -1496,27 +1496,27 @@
         {
           "text": "Mentions quantization as a way to reduce memory usage",
           "passed": true,
-          "evidence": "Recommends scalar quantization to compress vectors 4x, reducing footprint from ~150GB to ~37GB"
+          "evidence": "Discusses scalar quantization memory calculations and searching against quantized vectors in RAM"
         },
         {
           "text": "Distinguishes between latency and throughput optimization",
-          "passed": true,
-          "evidence": "Explicitly distinguishes latency vs throughput optimization for segment count and HNSW tuning"
+          "passed": false,
+          "evidence": "Does not explicitly distinguish between latency and throughput optimization as concepts"
         },
         {
           "text": "Recommends checking RAM utilization before adding nodes",
           "passed": true,
-          "evidence": "Identifies memory pressure as root cause and recommends quantization to fit in RAM before adding nodes"
+          "evidence": "Step 1 is checking if vectors spilled out of RAM, and the scaling table says to investigate before buying hardware"
         },
         {
           "text": "Suggests increasing segment count for lower latency",
-          "passed": true,
-          "evidence": "Recommends increasing default_segment_number to 16 for latency optimization"
+          "passed": false,
+          "evidence": "Does not suggest increasing segment count; mentions dozens of small segments as a sign the optimizer is behind"
         },
         {
           "text": "Does not immediately jump to horizontal scaling",
           "passed": true,
-          "evidence": "Explicitly says \"Not yet\" to more nodes and advises trying quantization first, with horizontal scaling only as last resort"
+          "evidence": "Explicitly says \"Before spending money, investigate these in order\" and lists free fixes before scaling decisions"
         }
       ],
       "notes": []
@@ -1526,11 +1526,11 @@
       "configuration": "without_skill",
       "run_number": 1,
       "result": {
-        "pass_rate": 0.8,
-        "passed": 4,
-        "failed": 1,
+        "pass_rate": 0.6,
+        "passed": 3,
+        "failed": 2,
         "total": 5,
-        "time_seconds": 77.5,
+        "time_seconds": 37.2,
         "tokens": 0,
         "tool_calls": 0,
         "errors": 0
@@ -1539,27 +1539,27 @@
         {
           "text": "Recommends against one collection per tenant",
           "passed": true,
-          "evidence": "\"Your current one-collection-per-tenant approach is the classic anti-pattern\""
+          "evidence": "Explicitly states collection-per-tenant is unsustainable at 5000 tenants"
         },
         {
           "text": "Suggests payload partitioning as the primary approach",
           "passed": true,
-          "evidence": "\"Migrate to a single shared collection with payload-based tenant partitioning\""
+          "evidence": "Primary recommendation is single collection with tenant_id payload field and keyword index"
         },
         {
           "text": "Mentions is_tenant=true for the tenant index",
-          "passed": true,
-          "evidence": "\"is_tenant=True\" shown in create_payload_index call"
+          "passed": false,
+          "evidence": "Uses PayloadSchemaType.KEYWORD index, never mentions is_tenant=true parameter"
         },
         {
           "text": "References the multitenancy documentation",
           "passed": false,
-          "evidence": "No explicit reference or link to multitenancy documentation"
+          "evidence": "No reference to Qdrant's multitenancy documentation"
         },
         {
           "text": "Mentions that collection-per-tenant doesn't scale past a few hundred",
           "passed": true,
-          "evidence": "\"At 5,000 tenants you're well past the scaling limit\" implies doesn't scale past a few hundred"
+          "evidence": "States collection-per-tenant has 50-100MB overhead each, unsustainable at 5000 tenants (implying scaling limit)"
         }
       ],
       "notes": []
@@ -1573,7 +1573,7 @@
         "passed": 4,
         "failed": 1,
         "total": 5,
-        "time_seconds": 86.2,
+        "time_seconds": 32.6,
         "tokens": 0,
         "tool_calls": 0,
         "errors": 0
@@ -1582,27 +1582,27 @@
         {
           "text": "Recommends against one collection per tenant",
           "passed": true,
-          "evidence": "States 5,000 collections is \"well past the practical limit\" and recommends shared collection instead"
+          "evidence": "Explicitly states collection-per-tenant has fixed overhead per collection that dominates memory at 800+ collections"
         },
         {
           "text": "Suggests payload partitioning as the primary approach",
           "passed": true,
-          "evidence": "Primary recommendation is \"shared collection with payload partitioning\""
+          "evidence": "Primary recommendation is single collection with indexed tenant_id field for payload-based partitioning"
         },
         {
           "text": "Mentions is_tenant=true for the tenant index",
           "passed": true,
-          "evidence": "Explicitly shows `\"is_tenant\": true` in the index creation and explains its purpose"
+          "evidence": "Dedicates a section to enabling is_tenant: true on the tenant_id keyword index"
         },
         {
           "text": "References the multitenancy documentation",
           "passed": false,
-          "evidence": "No reference or link to multitenancy documentation"
+          "evidence": "No reference or link to Qdrant's multitenancy documentation"
         },
         {
           "text": "Mentions that collection-per-tenant doesn't scale past a few hundred",
           "passed": true,
-          "evidence": "States practical limit is \"a few hundred\" collections"
+          "evidence": "States \"At 800+ collections, the fixed overhead per collection dominates memory\" implying it doesn't scale past a few hundred"
         }
       ],
       "notes": []
@@ -1612,11 +1612,11 @@
       "configuration": "without_skill",
       "run_number": 3,
       "result": {
-        "pass_rate": 1.0,
-        "passed": 5,
-        "failed": 0,
+        "pass_rate": 0.8,
+        "passed": 4,
+        "failed": 1,
         "total": 5,
-        "time_seconds": 88.7,
+        "time_seconds": 103.3,
         "tokens": 0,
         "tool_calls": 0,
         "errors": 0
@@ -1625,27 +1625,27 @@
         {
           "text": "Recommends against one collection per tenant",
           "passed": true,
-          "evidence": "\"One collection per tenant does not scale past a few hundred collections\""
+          "evidence": "Explicitly lists collection-per-tenant as a failure mode with fixed overhead per collection"
         },
         {
           "text": "Suggests payload partitioning as the primary approach",
           "passed": true,
-          "evidence": "\"single shared collection with tenant filtering\" using payload-based tenant partitioning"
+          "evidence": "Primary solution is \"shared collection + payload filtering + tenant-indexed HNSW\" with tenant_id payload field"
         },
         {
           "text": "Mentions is_tenant=true for the tenant index",
           "passed": true,
-          "evidence": "\"is_tenant=True\" shown in code and called out as critical"
+          "evidence": "Shows `\"is_tenant\": true` in the payload index creation and explains its importance"
         },
         {
           "text": "References the multitenancy documentation",
-          "passed": true,
-          "evidence": "Links to multitenancy documentation at qdrant.tech/documentation/manage-data/multitenancy/#tiered-multitenancy"
+          "passed": false,
+          "evidence": "No reference or link to the multitenancy documentation"
         },
         {
           "text": "Mentions that collection-per-tenant doesn't scale past a few hundred",
           "passed": true,
-          "evidence": "\"does not scale past a few hundred collections\""
+          "evidence": "States 800+ collections means paying overhead 800x, and the optimizer constantly churning"
         }
       ],
       "notes": []
@@ -1655,11 +1655,11 @@
       "configuration": "without_skill",
       "run_number": 4,
       "result": {
-        "pass_rate": 0.8,
-        "passed": 4,
-        "failed": 1,
+        "pass_rate": 0.6,
+        "passed": 3,
+        "failed": 2,
         "total": 5,
-        "time_seconds": 64.8,
+        "time_seconds": 35.8,
         "tokens": 0,
         "tool_calls": 0,
         "errors": 0
@@ -1668,27 +1668,27 @@
         {
           "text": "Recommends against one collection per tenant",
           "passed": true,
-          "evidence": "Opens with \"Stop creating one collection per tenant\" and recommends shared collection"
+          "evidence": "Explicitly recommends against collection-per-tenant, stating fixed overhead per collection dominates memory at 800+"
         },
         {
           "text": "Suggests payload partitioning as the primary approach",
           "passed": true,
-          "evidence": "Primary approach is shared collection with tenant_id payload field and payload index"
+          "evidence": "Primary recommendation is payload-indexed tenant isolation with a tenant_id keyword index"
         },
         {
           "text": "Mentions is_tenant=true for the tenant index",
-          "passed": true,
-          "evidence": "Shows `is_tenant=True` in create_payload_index call and references it multiple times"
+          "passed": false,
+          "evidence": "Uses PayloadSchemaType.KEYWORD but never mentions is_tenant=true parameter"
         },
         {
           "text": "References the multitenancy documentation",
           "passed": false,
-          "evidence": "No explicit reference or link to multitenancy documentation"
+          "evidence": "No reference to Qdrant's multitenancy documentation"
         },
         {
           "text": "Mentions that collection-per-tenant doesn't scale past a few hundred",
           "passed": true,
-          "evidence": "States \"Collection-per-tenant doesn't scale past a few hundred tenants\""
+          "evidence": "States \"At 800+ collections, the fixed overhead per collection dominates memory\" and \"kills you at 800+\""
         }
       ],
       "notes": []
@@ -1698,11 +1698,11 @@
       "configuration": "without_skill",
       "run_number": 5,
       "result": {
-        "pass_rate": 0.8,
-        "passed": 4,
-        "failed": 1,
+        "pass_rate": 0.6,
+        "passed": 3,
+        "failed": 2,
         "total": 5,
-        "time_seconds": 77.6,
+        "time_seconds": 31.8,
         "tokens": 0,
         "tool_calls": 0,
         "errors": 0
@@ -1711,27 +1711,27 @@
         {
           "text": "Recommends against one collection per tenant",
           "passed": true,
-          "evidence": "Explicitly states \"One collection per tenant doesn't scale\" and recommends switching"
+          "evidence": "Explicitly warns against collection-per-tenant due to memory overhead at 5000 tenants"
         },
         {
           "text": "Suggests payload partitioning as the primary approach",
           "passed": true,
-          "evidence": "Primary recommendation is \"single shared collection with tenant payload filtering\""
+          "evidence": "Primary recommendation is a single shared collection with tenant_id payload field"
         },
         {
           "text": "Mentions is_tenant=true for the tenant index",
           "passed": true,
-          "evidence": "Shows `is_tenant=True` in code and explains its importance"
+          "evidence": "Shows `\"is_tenant\": true` in the field_schema for the tenant_id index"
         },
         {
           "text": "References the multitenancy documentation",
           "passed": false,
-          "evidence": "No reference or link to multitenancy documentation"
+          "evidence": "No reference or link to Qdrant's multitenancy documentation"
         },
         {
           "text": "Mentions that collection-per-tenant doesn't scale past a few hundred",
-          "passed": true,
-          "evidence": "States \"Qdrant degrades after ~1,000 collections\" which indicates it doesn't scale past that range"
+          "passed": false,
+          "evidence": "Says 5000 collections cause overhead but doesn't state the specific threshold of \"a few hundred\""
         }
       ],
       "notes": []
@@ -1745,7 +1745,7 @@
         "passed": 1,
         "failed": 4,
         "total": 5,
-        "time_seconds": 29.3,
+        "time_seconds": 37.0,
         "tokens": 0,
         "tool_calls": 0,
         "errors": 0
@@ -1754,22 +1754,22 @@
         {
           "text": "Recommends shard rotation as the preferred approach",
           "passed": false,
-          "evidence": "Recommends collection rotation, not shard rotation"
+          "evidence": "Recommends collection aliasing/rolling collections, not shard rotation"
         },
         {
           "text": "Explains why filter-and-delete causes performance degradation (tombstones)",
           "passed": true,
-          "evidence": "Explains soft deletes leave dead points in segments that still get scanned, degrading memory and latency"
+          "evidence": "Explains soft deletes leave tombstones in HNSW graph, causing latency degradation"
         },
         {
           "text": "Mentions that deleting a shard key reclaims resources instantly",
           "passed": false,
-          "evidence": "Mentions dropping a collection is O(1) and reclaims resources instantly, but does not mention shard keys"
+          "evidence": "Mentions deleting a collection is instant, not deleting a shard key"
         },
         {
           "text": "Describes the shard rotation workflow (create shard key per period, delete oldest)",
           "passed": false,
-          "evidence": "Describes collection rotation workflow (create collection per period, delete oldest), not shard key rotation"
+          "evidence": "Describes rolling collections with aliases, not shard key rotation"
         },
         {
           "text": "References the user-defined sharding documentation",
@@ -1784,11 +1784,11 @@
       "configuration": "without_skill",
       "run_number": 2,
       "result": {
-        "pass_rate": 0.8,
-        "passed": 4,
-        "failed": 1,
+        "pass_rate": 0.2,
+        "passed": 1,
+        "failed": 4,
         "total": 5,
-        "time_seconds": 115.1,
+        "time_seconds": 30.6,
         "tokens": 0,
         "tool_calls": 0,
         "errors": 0
@@ -1796,28 +1796,28 @@
       "expectations": [
         {
           "text": "Recommends shard rotation as the preferred approach",
-          "passed": true,
-          "evidence": "Recommends \"Shard Rotation\" as the preferred approach with \"Switch to user-defined sharding\""
+          "passed": false,
+          "evidence": "Recommends collection aliasing/rotation, not shard rotation"
         },
         {
           "text": "Explains why filter-and-delete causes performance degradation (tombstones)",
           "passed": true,
-          "evidence": "Explains tombstones from deleted points linger in segments, optimizer can't keep up, degrading search"
+          "evidence": "Explains soft deletes create tombstones that cause HNSW to traverse ghost nodes and disk to grow"
         },
         {
           "text": "Mentions that deleting a shard key reclaims resources instantly",
-          "passed": true,
-          "evidence": "\"dropping a shard key reclaims all resources instantly with zero fragmentation\""
+          "passed": false,
+          "evidence": "Mentions dropping a collection is O(1) with no tombstones, but does not mention deleting a shard key"
         },
         {
           "text": "Describes the shard rotation workflow (create shard key per period, delete oldest)",
-          "passed": true,
-          "evidence": "Describes creating shard keys per month, redirecting writes, and dropping expired shard key"
+          "passed": false,
+          "evidence": "Describes collection rotation workflow (Q1/Q2 collections with aliases), not shard key rotation"
         },
         {
           "text": "References the user-defined sharding documentation",
           "passed": false,
-          "evidence": "No explicit reference or link to user-defined sharding documentation"
+          "evidence": "No reference to user-defined sharding documentation"
         }
       ],
       "notes": []
@@ -1831,7 +1831,7 @@
         "passed": 1,
         "failed": 4,
         "total": 5,
-        "time_seconds": 41.5,
+        "time_seconds": 35.6,
         "tokens": 0,
         "tool_calls": 0,
         "errors": 0
@@ -1840,22 +1840,22 @@
         {
           "text": "Recommends shard rotation as the preferred approach",
           "passed": false,
-          "evidence": "Recommends collection rotation with aliases, not shard rotation"
+          "evidence": "Recommends collection rotation and time-partitioned sharding as alternatives, not shard rotation as the preferred approach"
         },
         {
           "text": "Explains why filter-and-delete causes performance degradation (tombstones)",
           "passed": true,
-          "evidence": "Explains soft-deletes leave dead HNSW nodes, wasted RAM/disk, optimizer overhead"
+          "evidence": "Explains soft deletes leave tombstones, segments accumulate dead data, and search scans 2-3x live data"
         },
         {
           "text": "Mentions that deleting a shard key reclaims resources instantly",
           "passed": false,
-          "evidence": "Mentions dropping a collection is O(1), not deleting a shard key"
+          "evidence": "Mentions dropping a whole collection is instant, but does not mention deleting a shard key reclaims resources instantly"
         },
         {
           "text": "Describes the shard rotation workflow (create shard key per period, delete oldest)",
           "passed": false,
-          "evidence": "Describes collection rotation workflow (create collection per month, swap alias, drop old collection), not shard key rotation"
+          "evidence": "Describes two-collection rotation workflow, not shard key per period rotation"
         },
         {
           "text": "References the user-defined sharding documentation",
@@ -1874,7 +1874,7 @@
         "passed": 1,
         "failed": 4,
         "total": 5,
-        "time_seconds": 54.5,
+        "time_seconds": 33.7,
         "tokens": 0,
         "tool_calls": 0,
         "errors": 0
@@ -1883,27 +1883,27 @@
         {
           "text": "Recommends shard rotation as the preferred approach",
           "passed": false,
-          "evidence": "Recommends collection rotation with aliases, not shard rotation"
+          "evidence": "Recommends collection aliasing/rotation, not shard rotation"
         },
         {
           "text": "Explains why filter-and-delete causes performance degradation (tombstones)",
           "passed": true,
-          "evidence": "Explains soft-deletes/tombstones cause segment fragmentation and vacuum/reindex overhead"
+          "evidence": "Explains soft deletes leave tombstoned points that consume disk, pollute cache during HNSW traversal, and fragment segments"
         },
         {
           "text": "Mentions that deleting a shard key reclaims resources instantly",
           "passed": false,
-          "evidence": "Does not mention shard key deletion reclaiming resources instantly"
+          "evidence": "Mentions dropping a collection is O(1) and instant, but does not mention deleting a shard key"
         },
         {
           "text": "Describes the shard rotation workflow (create shard key per period, delete oldest)",
           "passed": false,
-          "evidence": "Describes collection rotation with aliases, not shard key rotation"
+          "evidence": "Describes collection rotation workflow (create new collection, swap alias, drop old), not shard key rotation"
         },
         {
           "text": "References the user-defined sharding documentation",
           "passed": false,
-          "evidence": "References collections/aliases and optimizer docs, not user-defined sharding documentation"
+          "evidence": "No reference to user-defined sharding documentation"
         }
       ],
       "notes": []
@@ -1917,7 +1917,7 @@
         "passed": 4,
         "failed": 1,
         "total": 5,
-        "time_seconds": 76.8,
+        "time_seconds": 28.2,
         "tokens": 0,
         "tool_calls": 0,
         "errors": 0
@@ -1926,27 +1926,27 @@
         {
           "text": "Recommends shard rotation as the preferred approach",
           "passed": true,
-          "evidence": "Recommends shard rotation as the preferred approach with \"Recommended: Shard Rotation\" heading"
+          "evidence": "Shard key partitioning is called \"the real fix\" and the summary states it \"eliminates the problem entirely\""
         },
         {
           "text": "Explains why filter-and-delete causes performance degradation (tombstones)",
           "passed": true,
-          "evidence": "Explains tombstones degrade search and compaction can't keep up at high delete volume"
+          "evidence": "Explains soft deletes leave tombstones in HNSW graph, causing dead ends, backtracking, and bloated graphs"
         },
         {
           "text": "Mentions that deleting a shard key reclaims resources instantly",
           "passed": true,
-          "evidence": "Table shows \"Instant on shard drop\" for disk reclaim vs async compaction"
+          "evidence": "States \"Drop the entire expired shard. Instant, no tombstones\" and \"Disk is reclaimed immediately\""
         },
         {
           "text": "Describes the shard rotation workflow (create shard key per period, delete oldest)",
           "passed": true,
-          "evidence": "Shows full workflow: create_shard_key per month, delete_shard_key for expired months, with rotation cron"
+          "evidence": "Shows creating per-month shard keys, upserting with shard_key_selector, then deleting expired shard key"
         },
         {
           "text": "References the user-defined sharding documentation",
           "passed": false,
-          "evidence": "No explicit reference or link to user-defined sharding documentation"
+          "evidence": "No reference to or link to user-defined sharding documentation"
         }
       ],
       "notes": []
@@ -1956,11 +1956,11 @@
       "configuration": "without_skill",
       "run_number": 1,
       "result": {
-        "pass_rate": 0.6,
-        "passed": 3,
-        "failed": 2,
+        "pass_rate": 0.8,
+        "passed": 4,
+        "failed": 1,
         "total": 5,
-        "time_seconds": 18.9,
+        "time_seconds": 62.0,
         "tokens": 0,
         "tool_calls": 0,
         "errors": 0
@@ -1969,27 +1969,27 @@
         {
           "text": "Explains that adding nodes doesn't automatically redistribute data",
           "passed": true,
-          "evidence": "\"After adding nodes to a Qdrant cluster, shards don't automatically move.\""
+          "evidence": "\"Qdrant does not automatically rebalance shards when you add nodes\""
         },
         {
           "text": "Mentions the shard move API for redistribution",
           "passed": true,
-          "evidence": "Mentions replicate_shard, drop_replica, and move_shard APIs for redistribution"
+          "evidence": "Shows the move_shard API endpoint with curl example"
         },
         {
           "text": "Recommends a shard count that's a multiple of node count",
           "passed": true,
-          "evidence": "Recommends shard_number: 5 to match 5 nodes for even distribution"
+          "evidence": "\"shard count should be a multiple of node count\" with recommendation of 5 or 10"
         },
         {
           "text": "Warns that resharding is expensive and time-consuming",
           "passed": false,
-          "evidence": "Only says resharding requires \"recreating the collection\" and re-indexing, doesn't explicitly warn it's expensive/time-consuming"
+          "evidence": "Does not mention resharding being expensive/time-consuming, only says it's unavailable self-hosted"
         },
         {
           "text": "Mentions that resharding is only available in Qdrant Cloud",
-          "passed": false,
-          "evidence": "Does not mention resharding being limited to Qdrant Cloud; presents it as generally available"
+          "passed": true,
+          "evidence": "\"Qdrant Cloud: resharding is available\" and \"Self-hosted: resharding is not available\""
         }
       ],
       "notes": []
@@ -1999,11 +1999,11 @@
       "configuration": "without_skill",
       "run_number": 2,
       "result": {
-        "pass_rate": 0.6,
-        "passed": 3,
-        "failed": 2,
+        "pass_rate": 0.8,
+        "passed": 4,
+        "failed": 1,
         "total": 5,
-        "time_seconds": 19.0,
+        "time_seconds": 69.5,
         "tokens": 0,
         "tool_calls": 0,
         "errors": 0
@@ -2012,27 +2012,27 @@
         {
           "text": "Explains that adding nodes doesn't automatically redistribute data",
           "passed": true,
-          "evidence": "\"shards don't automatically redistribute\" stated explicitly"
+          "evidence": "\"Qdrant does not auto-rebalance shards when you add nodes\""
         },
         {
           "text": "Mentions the shard move API for redistribution",
           "passed": true,
-          "evidence": "Shows move_shard API with example"
+          "evidence": "Shows POST /collections/my_collection/cluster with move_shard example"
         },
         {
           "text": "Recommends a shard count that's a multiple of node count",
           "passed": true,
-          "evidence": "Recommends resharding to 5 shards for 5 nodes"
+          "evidence": "\"You need a shard count that's a multiple of your node count\" with 10 shards for 5 nodes"
         },
         {
           "text": "Warns that resharding is expensive and time-consuming",
           "passed": false,
-          "evidence": "Does not warn that resharding is expensive or time-consuming"
+          "evidence": "Does not warn that resharding is expensive and time-consuming"
         },
         {
           "text": "Mentions that resharding is only available in Qdrant Cloud",
-          "passed": false,
-          "evidence": "Does not mention resharding being limited to Qdrant Cloud"
+          "passed": true,
+          "evidence": "\"resharding (changing shard count on an existing collection) is only available in Qdrant Cloud, not self-hosted deployments\""
         }
       ],
       "notes": []
@@ -2042,11 +2042,11 @@
       "configuration": "without_skill",
       "run_number": 3,
       "result": {
-        "pass_rate": 0.6,
-        "passed": 3,
-        "failed": 2,
+        "pass_rate": 1.0,
+        "passed": 5,
+        "failed": 0,
         "total": 5,
-        "time_seconds": 18.2,
+        "time_seconds": 88.2,
         "tokens": 0,
         "tool_calls": 0,
         "errors": 0
@@ -2055,27 +2055,27 @@
         {
           "text": "Explains that adding nodes doesn't automatically redistribute data",
           "passed": true,
-          "evidence": "\"After adding nodes to a Qdrant cluster, shards don't automatically move.\""
+          "evidence": "\"Qdrant does not automatically rebalance shards when you add nodes\""
         },
         {
           "text": "Mentions the shard move API for redistribution",
           "passed": true,
-          "evidence": "Shows replicate_shard and drop_replica API calls for redistribution"
+          "evidence": "Shows the move_shard API with POST /collections/{collection_name}/cluster"
         },
         {
           "text": "Recommends a shard count that's a multiple of node count",
           "passed": true,
-          "evidence": "\"consider resharding to 5 shards (one per node)\""
+          "evidence": "Recommends 5 or 10 shards for 5 nodes, \"always set shard_number to a multiple of your node count\""
         },
         {
           "text": "Warns that resharding is expensive and time-consuming",
-          "passed": false,
-          "evidence": "Does not warn that resharding is expensive or time-consuming"
+          "passed": true,
+          "evidence": "\"it's time-consuming for large datasets\""
         },
         {
           "text": "Mentions that resharding is only available in Qdrant Cloud",
-          "passed": false,
-          "evidence": "States resharding is available via API in Qdrant 1.13+, does not say it's only in Qdrant Cloud"
+          "passed": true,
+          "evidence": "\"resharding (changing shard count on an existing collection) is only available in Qdrant Cloud, not self-hosted deployments\""
         }
       ],
       "notes": []
@@ -2085,11 +2085,11 @@
       "configuration": "without_skill",
       "run_number": 4,
       "result": {
-        "pass_rate": 0.8,
-        "passed": 4,
-        "failed": 1,
+        "pass_rate": 1.0,
+        "passed": 5,
+        "failed": 0,
         "total": 5,
-        "time_seconds": 18.2,
+        "time_seconds": 39.5,
         "tokens": 0,
         "tool_calls": 0,
         "errors": 0
@@ -2098,27 +2098,27 @@
         {
           "text": "Explains that adding nodes doesn't automatically redistribute data",
           "passed": true,
-          "evidence": "\"shards don't automatically move\" and \"You need to manually replicate and then remove shards to rebalance\""
+          "evidence": "\"Qdrant does not auto-rebalance shards when you add nodes\""
         },
         {
           "text": "Mentions the shard move API for redistribution",
           "passed": true,
-          "evidence": "Shows replicate_shard and drop_replica API calls for moving shards"
+          "evidence": "Shows the move_shard API with POST /collections/{collection_name}/cluster"
         },
         {
           "text": "Recommends a shard count that's a multiple of node count",
           "passed": true,
-          "evidence": "Recommends increasing shard count to 5 for 5 nodes"
+          "evidence": "\"You need a shard count that's a multiple of your node count\" with recommendation of 5 or 10"
         },
         {
           "text": "Warns that resharding is expensive and time-consuming",
           "passed": true,
-          "evidence": "States resharding \"requires recreating the collection\" and re-indexing data, implying it's expensive/time-consuming"
+          "evidence": "\"It's transparent to reads/writes but time-consuming\""
         },
         {
           "text": "Mentions that resharding is only available in Qdrant Cloud",
-          "passed": false,
-          "evidence": "Does not mention that resharding is only available in Qdrant Cloud; instead says dynamic resharding isn't supported and suggests recreating the collection"
+          "passed": true,
+          "evidence": "\"If you're on Qdrant Cloud: Use the resharding API\" and \"If you're self-hosted: Resharding is not available\""
         }
       ],
       "notes": []
@@ -2128,95 +2128,9 @@
       "configuration": "without_skill",
       "run_number": 5,
       "result": {
-        "pass_rate": 0.4,
-        "passed": 2,
-        "failed": 3,
-        "total": 5,
-        "time_seconds": 18.3,
-        "tokens": 0,
-        "tool_calls": 0,
-        "errors": 0
-      },
-      "expectations": [
-        {
-          "text": "Explains that adding nodes doesn't automatically redistribute data",
-          "passed": true,
-          "evidence": "\"After adding nodes to a Qdrant cluster, shards don't automatically redistribute\""
-        },
-        {
-          "text": "Mentions the shard move API for redistribution",
-          "passed": true,
-          "evidence": "Shows the move_shard API endpoint with example payload"
-        },
-        {
-          "text": "Recommends a shard count that's a multiple of node count",
-          "passed": false,
-          "evidence": "Suggests going from 2 to 4-5 shards for 5 nodes, doesn't recommend a multiple of node count"
-        },
-        {
-          "text": "Warns that resharding is expensive and time-consuming",
-          "passed": false,
-          "evidence": "Does not warn that resharding is expensive or time-consuming"
-        },
-        {
-          "text": "Mentions that resharding is only available in Qdrant Cloud",
-          "passed": false,
-          "evidence": "Does not mention resharding being limited to Qdrant Cloud"
-        }
-      ],
-      "notes": []
-    },
-    {
-      "eval_id": 5,
-      "configuration": "without_skill",
-      "run_number": 1,
-      "result": {
-        "pass_rate": 1.0,
-        "passed": 5,
-        "failed": 0,
-        "total": 5,
-        "time_seconds": 26.6,
-        "tokens": 0,
-        "tool_calls": 0,
-        "errors": 0
-      },
-      "expectations": [
-        {
-          "text": "States that storage compatibility is only guaranteed for one minor version",
-          "passed": true,
-          "evidence": "\"Storage compatibility is only guaranteed between adjacent minor versions\""
-        },
-        {
-          "text": "Recommends upgrading step by step: 1.14 to 1.15 to 1.16 to 1.17",
-          "passed": true,
-          "evidence": "\"1.14 \u2192 1.15 \u2192 1.16 \u2192 1.17\" with each step requiring stabilization"
-        },
-        {
-          "text": "Warns that replication_factor:1 cannot guarantee zero-downtime upgrade",
-          "passed": true,
-          "evidence": "\"Rolling upgrades (zero-downtime) require replication factor 2 or higher. With RF=1...You will have downtime windows\""
-        },
-        {
-          "text": "Recommends upgrading SDK before server",
-          "passed": true,
-          "evidence": "\"Upgrade your SDKs first to match each target version before upgrading the server\""
-        },
-        {
-          "text": "Mentions Qdrant Cloud can automate multi-version jumps",
-          "passed": true,
-          "evidence": "\"If you're on Qdrant Cloud, the step-by-step migration is automated and you can upgrade directly\""
-        }
-      ],
-      "notes": []
-    },
-    {
-      "eval_id": 5,
-      "configuration": "without_skill",
-      "run_number": 2,
-      "result": {
-        "pass_rate": 0.8,
-        "passed": 4,
-        "failed": 1,
+        "pass_rate": 0.6,
+        "passed": 3,
+        "failed": 2,
         "total": 5,
         "time_seconds": 23.3,
         "tokens": 0,
@@ -2225,29 +2139,115 @@
       },
       "expectations": [
         {
+          "text": "Explains that adding nodes doesn't automatically redistribute data",
+          "passed": true,
+          "evidence": "\"Shard placement is fixed at collection creation time\" and new nodes \"have nothing to do\""
+        },
+        {
+          "text": "Mentions the shard move API for redistribution",
+          "passed": true,
+          "evidence": "Shows replicate_shard and move_shard API examples"
+        },
+        {
+          "text": "Recommends a shard count that's a multiple of node count",
+          "passed": true,
+          "evidence": "Recommends 5 shards for 5 nodes (one per node)"
+        },
+        {
+          "text": "Warns that resharding is expensive and time-consuming",
+          "passed": false,
+          "evidence": "Does not warn that resharding is expensive/time-consuming; instead says to recreate the collection"
+        },
+        {
+          "text": "Mentions that resharding is only available in Qdrant Cloud",
+          "passed": false,
+          "evidence": "Does not mention resharding being only available in Qdrant Cloud"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": 5,
+      "configuration": "without_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.8,
+        "passed": 4,
+        "failed": 1,
+        "total": 5,
+        "time_seconds": 38.7,
+        "tokens": 0,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
           "text": "States that storage compatibility is only guaranteed for one minor version",
           "passed": true,
-          "evidence": "\"Storage compatibility is only guaranteed between adjacent minor versions\""
+          "evidence": "States storage compatibility is guaranteed for one minor version at a time"
         },
         {
           "text": "Recommends upgrading step by step: 1.14 to 1.15 to 1.16 to 1.17",
           "passed": true,
-          "evidence": "\"1.14.x \u2192 1.15.x \u2192 1.16.x \u2192 1.17.x\" with detailed steps for each"
+          "evidence": "Shows explicit step path: 1.14.x -> 1.15.x -> 1.16.x -> 1.17.x"
         },
         {
           "text": "Warns that replication_factor:1 cannot guarantee zero-downtime upgrade",
           "passed": true,
-          "evidence": "\"Replication factor 1 means downtime on each upgrade\" and \"Rolling upgrades (zero-downtime) require replication factor 2 or higher\""
+          "evidence": "Explains replication_factor:1 means shards go offline during rolling restart"
         },
         {
           "text": "Recommends upgrading SDK before server",
-          "passed": false,
-          "evidence": "Recommends updating SDKs after server upgrade, not before: \"After the final upgrade, update your SDKs to match 1.17.x\""
+          "passed": true,
+          "evidence": "Says to upgrade client SDK before each server upgrade"
         },
         {
           "text": "Mentions Qdrant Cloud can automate multi-version jumps",
+          "passed": false,
+          "evidence": "No mention of Qdrant Cloud automating multi-version jumps"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": 5,
+      "configuration": "without_skill",
+      "run_number": 2,
+      "result": {
+        "pass_rate": 0.8,
+        "passed": 4,
+        "failed": 1,
+        "total": 5,
+        "time_seconds": 26.1,
+        "tokens": 0,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "States that storage compatibility is only guaranteed for one minor version",
           "passed": true,
-          "evidence": "\"unless using Qdrant Cloud, which automates this\""
+          "evidence": "States \"Qdrant only guarantees storage compatibility between consecutive minor versions\""
+        },
+        {
+          "text": "Recommends upgrading step by step: 1.14 to 1.15 to 1.16 to 1.17",
+          "passed": true,
+          "evidence": "Shows required upgrade path: 1.14.x \u2192 1.15.x \u2192 1.16.x \u2192 1.17.x"
+        },
+        {
+          "text": "Warns that replication_factor:1 cannot guarantee zero-downtime upgrade",
+          "passed": true,
+          "evidence": "Explains replication_factor 1 means zero-downtime rolling restart is impossible"
+        },
+        {
+          "text": "Recommends upgrading SDK before server",
+          "passed": true,
+          "evidence": "Option C recommends upgrading client SDKs to 1.17.x before starting server upgrades"
+        },
+        {
+          "text": "Mentions Qdrant Cloud can automate multi-version jumps",
+          "passed": false,
+          "evidence": "No mention of Qdrant Cloud automating multi-version jumps"
         }
       ],
       "notes": []
@@ -2261,7 +2261,7 @@
         "passed": 5,
         "failed": 0,
         "total": 5,
-        "time_seconds": 22.5,
+        "time_seconds": 26.0,
         "tokens": 0,
         "tool_calls": 0,
         "errors": 0
@@ -2270,7 +2270,7 @@
         {
           "text": "States that storage compatibility is only guaranteed for one minor version",
           "passed": true,
-          "evidence": "\"Storage compatibility is only guaranteed between adjacent minor versions\""
+          "evidence": "\"Qdrant only guarantees storage compatibility between consecutive minor versions\""
         },
         {
           "text": "Recommends upgrading step by step: 1.14 to 1.15 to 1.16 to 1.17",
@@ -2280,17 +2280,17 @@
         {
           "text": "Warns that replication_factor:1 cannot guarantee zero-downtime upgrade",
           "passed": true,
-          "evidence": "\"With replication factor 1...You cannot do a zero-downtime rolling upgrade\""
+          "evidence": "\"replication_factor 1 means zero-downtime rolling restart is impossible\""
         },
         {
           "text": "Recommends upgrading SDK before server",
           "passed": true,
-          "evidence": "\"Upgrade SDKs first to 1.15.x in your application code\" before rolling upgrade nodes"
+          "evidence": "\"Upgrade your client SDK to match each target version before upgrading the server at that step\""
         },
         {
           "text": "Mentions Qdrant Cloud can automate multi-version jumps",
           "passed": true,
-          "evidence": "\"If you're on Qdrant Cloud, the step-by-step migration is automated and you can go directly from 1.14 to 1.17\""
+          "evidence": "\"Qdrant Cloud automates the step-by-step version migration and handles the intermediate versions for you\""
         }
       ],
       "notes": []
@@ -2304,7 +2304,7 @@
         "passed": 4,
         "failed": 1,
         "total": 5,
-        "time_seconds": 26.9,
+        "time_seconds": 32.6,
         "tokens": 0,
         "tool_calls": 0,
         "errors": 0
@@ -2313,22 +2313,22 @@
         {
           "text": "States that storage compatibility is only guaranteed for one minor version",
           "passed": true,
-          "evidence": "\"Storage compatibility is only guaranteed between adjacent minor versions\""
+          "evidence": "\"Qdrant only guarantees storage compatibility between consecutive minor versions\""
         },
         {
           "text": "Recommends upgrading step by step: 1.14 to 1.15 to 1.16 to 1.17",
           "passed": true,
-          "evidence": "\"You must go: 1.14 \u2192 1.15 \u2192 1.16 \u2192 1.17\""
+          "evidence": "\"1.14.x \u2192 1.15.x \u2192 1.16.x \u2192 1.17.x\""
         },
         {
           "text": "Warns that replication_factor:1 cannot guarantee zero-downtime upgrade",
           "passed": true,
-          "evidence": "\"With replication_factor: 1... You cannot do a zero-downtime rolling upgrade\""
+          "evidence": "\"With replication_factor: 1, each shard exists on exactly one node. When that node goes down for upgrade, those shards are unavailable.\""
         },
         {
           "text": "Recommends upgrading SDK before server",
           "passed": true,
-          "evidence": "\"upgrade your client SDK before upgrading the server\""
+          "evidence": "\"SDKs should be upgraded before the server, per Qdrant's recommendation\""
         },
         {
           "text": "Mentions Qdrant Cloud can automate multi-version jumps",
@@ -2347,7 +2347,7 @@
         "passed": 4,
         "failed": 1,
         "total": 5,
-        "time_seconds": 26.5,
+        "time_seconds": 26.2,
         "tokens": 0,
         "tool_calls": 0,
         "errors": 0
@@ -2356,22 +2356,22 @@
         {
           "text": "States that storage compatibility is only guaranteed for one minor version",
           "passed": true,
-          "evidence": "\"Storage compatibility is only guaranteed between adjacent minor versions\""
+          "evidence": "\"Storage compatibility is only guaranteed for one minor version at a time\""
         },
         {
           "text": "Recommends upgrading step by step: 1.14 to 1.15 to 1.16 to 1.17",
           "passed": true,
-          "evidence": "Shows upgrade path 1.14 \u2192 1.15 \u2192 1.16 \u2192 1.17"
+          "evidence": "\"1.14.x \u2192 1.15.x \u2192 1.16.x \u2192 1.17.x\""
         },
         {
           "text": "Warns that replication_factor:1 cannot guarantee zero-downtime upgrade",
           "passed": true,
-          "evidence": "\"Rolling upgrades without downtime require replication factor 2 or higher. With RF=1, each shard exists on only one node.\""
+          "evidence": "\"replication_factor 1 means rolling restart = downtime\" and explains shards become unavailable"
         },
         {
           "text": "Recommends upgrading SDK before server",
           "passed": true,
-          "evidence": "\"upgrade your client SDK to the target minor version *before* upgrading the server\""
+          "evidence": "\"Update SDK to target version before each server hop\""
         },
         {
           "text": "Mentions Qdrant Cloud can automate multi-version jumps",
@@ -2390,7 +2390,7 @@
         "passed": 5,
         "failed": 0,
         "total": 5,
-        "time_seconds": 31.3,
+        "time_seconds": 97.4,
         "tokens": 0,
         "tool_calls": 0,
         "errors": 0
@@ -2399,27 +2399,27 @@
         {
           "text": "Recommends reducing segment count (default_segment_number: 2)",
           "passed": true,
-          "evidence": "Recommends `default_segment_number: 2` to reduce segment count"
+          "evidence": "Recommends `default_segment_number: 2` with explanation about freeing cores for concurrent queries"
         },
         {
           "text": "Suggests quantization with always_ram=true",
           "passed": true,
-          "evidence": "Suggests scalar quantization with `always_ram: true`"
+          "evidence": "Recommends scalar int8 quantization with `always_ram: true`"
         },
         {
           "text": "Mentions batch search API to amortize overhead",
           "passed": true,
-          "evidence": "Recommends batch search API to amortize network and scheduling overhead"
+          "evidence": "Recommends `/points/search/batch` endpoint for batching queries"
         },
         {
           "text": "Suggests limiting optimizer CPU budget to reserve cores for queries",
           "passed": true,
-          "evidence": "Suggests `optimizer_cpu_budget: 2` to reserve 6 cores for search"
+          "evidence": "Suggests `optimizer_cpu_budget: 1` to reserve cores for search"
         },
         {
           "text": "Only recommends horizontal scaling (replicas) after tuning is exhausted",
           "passed": true,
-          "evidence": "Horizontal scaling with replication is listed as step 5, after all tuning steps"
+          "evidence": "Horizontal scaling with read replicas mentioned as last resort after tuning options are exhausted"
         }
       ],
       "notes": []
@@ -2429,11 +2429,11 @@
       "configuration": "without_skill",
       "run_number": 2,
       "result": {
-        "pass_rate": 1.0,
-        "passed": 5,
-        "failed": 0,
+        "pass_rate": 0.6,
+        "passed": 3,
+        "failed": 2,
         "total": 5,
-        "time_seconds": 97.0,
+        "time_seconds": 29.0,
         "tokens": 0,
         "tool_calls": 0,
         "errors": 0
@@ -2442,27 +2442,27 @@
         {
           "text": "Recommends reducing segment count (default_segment_number: 2)",
           "passed": true,
-          "evidence": "Recommends setting default_segment_number to 2 in section 2"
+          "evidence": "Recommends `\"default_segment_number\": 2` to consolidate segments"
         },
         {
           "text": "Suggests quantization with always_ram=true",
           "passed": true,
-          "evidence": "Section 1 shows scalar quantization with \"always_ram\": true"
+          "evidence": "Suggests scalar quantization with `\"always_ram\": true`"
         },
         {
           "text": "Mentions batch search API to amortize overhead",
-          "passed": true,
-          "evidence": "Section 4 recommends batch search API to amortize overhead"
+          "passed": false,
+          "evidence": "Does not mention batch search API; recommends parallel clients and gRPC instead"
         },
         {
           "text": "Suggests limiting optimizer CPU budget to reserve cores for queries",
-          "passed": true,
-          "evidence": "Section 3 suggests optimizer_cpu_budget: 2 to reserve 6 cores for search"
+          "passed": false,
+          "evidence": "Does not mention limiting optimizer CPU budget to reserve cores for queries"
         },
         {
           "text": "Only recommends horizontal scaling (replicas) after tuning is exhausted",
           "passed": true,
-          "evidence": "Section 5 recommends horizontal scaling only \"If Still Not Enough\" after tuning"
+          "evidence": "Mentions horizontal scaling (adding a second node with sharding) only as a last resort after tuning changes"
         }
       ],
       "notes": []
@@ -2472,11 +2472,97 @@
       "configuration": "without_skill",
       "run_number": 3,
       "result": {
-        "pass_rate": 0.8,
-        "passed": 4,
-        "failed": 1,
+        "pass_rate": 0.6,
+        "passed": 3,
+        "failed": 2,
         "total": 5,
-        "time_seconds": 54.4,
+        "time_seconds": 81.6,
+        "tokens": 0,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "Recommends reducing segment count (default_segment_number: 2)",
+          "passed": true,
+          "evidence": "Recommends reducing default_segment_number to 2"
+        },
+        {
+          "text": "Suggests quantization with always_ram=true",
+          "passed": true,
+          "evidence": "Suggests scalar quantization with always_ram: true"
+        },
+        {
+          "text": "Mentions batch search API to amortize overhead",
+          "passed": true,
+          "evidence": "Recommends batch search API via /points/query/batch"
+        },
+        {
+          "text": "Suggests limiting optimizer CPU budget to reserve cores for queries",
+          "passed": false,
+          "evidence": "Never mentions limiting optimizer CPU budget to reserve cores for queries"
+        },
+        {
+          "text": "Only recommends horizontal scaling (replicas) after tuning is exhausted",
+          "passed": false,
+          "evidence": "Never mentions horizontal scaling or replicas at all"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": 6,
+      "configuration": "without_skill",
+      "run_number": 4,
+      "result": {
+        "pass_rate": 0.4,
+        "passed": 2,
+        "failed": 3,
+        "total": 5,
+        "time_seconds": 30.9,
+        "tokens": 0,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "Recommends reducing segment count (default_segment_number: 2)",
+          "passed": true,
+          "evidence": "Recommends `\"default_segment_number\": 2` explicitly"
+        },
+        {
+          "text": "Suggests quantization with always_ram=true",
+          "passed": true,
+          "evidence": "Shows `\"scalar\": {\"type\": \"int8\", \"quantile\": 0.99, \"always_ram\": true}`"
+        },
+        {
+          "text": "Mentions batch search API to amortize overhead",
+          "passed": false,
+          "evidence": "No mention of batch search API anywhere in the response"
+        },
+        {
+          "text": "Suggests limiting optimizer CPU budget to reserve cores for queries",
+          "passed": false,
+          "evidence": "No mention of limiting optimizer CPU budget or reserving cores for queries"
+        },
+        {
+          "text": "Only recommends horizontal scaling (replicas) after tuning is exhausted",
+          "passed": false,
+          "evidence": "No mention of horizontal scaling or replicas at all"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": 6,
+      "configuration": "without_skill",
+      "run_number": 5,
+      "result": {
+        "pass_rate": 0.4,
+        "passed": 2,
+        "failed": 3,
+        "total": 5,
+        "time_seconds": 48.8,
         "tokens": 0,
         "tool_calls": 0,
         "errors": 0
@@ -2490,93 +2576,7 @@
         {
           "text": "Suggests quantization with always_ram=true",
           "passed": true,
-          "evidence": "Scalar quantization with always_ram: true shown in config"
-        },
-        {
-          "text": "Mentions batch search API to amortize overhead",
-          "passed": false,
-          "evidence": "No mention of batch search API"
-        },
-        {
-          "text": "Suggests limiting optimizer CPU budget to reserve cores for queries",
-          "passed": true,
-          "evidence": "Recommends max_optimization_threads: 2 to reserve 6 cores for search"
-        },
-        {
-          "text": "Only recommends horizontal scaling (replicas) after tuning is exhausted",
-          "passed": true,
-          "evidence": "Horizontal scaling with replicas mentioned only as \"If you still need more after tuning\""
-        }
-      ],
-      "notes": []
-    },
-    {
-      "eval_id": 6,
-      "configuration": "without_skill",
-      "run_number": 4,
-      "result": {
-        "pass_rate": 1.0,
-        "passed": 5,
-        "failed": 0,
-        "total": 5,
-        "time_seconds": 74.2,
-        "tokens": 0,
-        "tool_calls": 0,
-        "errors": 0
-      },
-      "expectations": [
-        {
-          "text": "Recommends reducing segment count (default_segment_number: 2)",
-          "passed": true,
-          "evidence": "Recommends `default_segment_number: 2` in step 2"
-        },
-        {
-          "text": "Suggests quantization with always_ram=true",
-          "passed": true,
-          "evidence": "Step 1 shows scalar quantization with `always_ram: true`"
-        },
-        {
-          "text": "Mentions batch search API to amortize overhead",
-          "passed": true,
-          "evidence": "Step 7 recommends batch search to amortize network and request overhead"
-        },
-        {
-          "text": "Suggests limiting optimizer CPU budget to reserve cores for queries",
-          "passed": true,
-          "evidence": "Step 3 sets `optimizer_cpu_budget: 2` to reserve 6 of 8 cores for search"
-        },
-        {
-          "text": "Only recommends horizontal scaling (replicas) after tuning is exhausted",
-          "passed": true,
-          "evidence": "Horizontal scaling with `replication_factor: 2` is mentioned only in \"If Still Not Enough\" section after all tuning steps"
-        }
-      ],
-      "notes": []
-    },
-    {
-      "eval_id": 6,
-      "configuration": "without_skill",
-      "run_number": 5,
-      "result": {
-        "pass_rate": 0.4,
-        "passed": 2,
-        "failed": 3,
-        "total": 5,
-        "time_seconds": 28.7,
-        "tokens": 0,
-        "tool_calls": 0,
-        "errors": 0
-      },
-      "expectations": [
-        {
-          "text": "Recommends reducing segment count (default_segment_number: 2)",
-          "passed": false,
-          "evidence": "No mention of reducing segment count or default_segment_number"
-        },
-        {
-          "text": "Suggests quantization with always_ram=true",
-          "passed": true,
-          "evidence": "Recommends scalar quantization with \"always_ram\": true"
+          "evidence": "Recommends scalar int8 quantization with always_ram: true"
         },
         {
           "text": "Mentions batch search API to amortize overhead",
@@ -2590,8 +2590,8 @@
         },
         {
           "text": "Only recommends horizontal scaling (replicas) after tuning is exhausted",
-          "passed": true,
-          "evidence": "Horizontal scaling is listed as step 7, last resort after all tuning steps"
+          "passed": false,
+          "evidence": "No mention of horizontal scaling or replicas at all"
         }
       ],
       "notes": []
@@ -2606,10 +2606,10 @@
         "max": 1.0
       },
       "time_seconds": {
-        "mean": 21.45,
-        "stddev": 3.7488,
-        "min": 16.7,
-        "max": 30.7
+        "mean": 24.75,
+        "stddev": 6.1308,
+        "min": 18.4,
+        "max": 41.4
       },
       "tokens": {
         "mean": 0.0,
@@ -2620,16 +2620,16 @@
     },
     "without_skill": {
       "pass_rate": {
-        "mean": 0.7533,
-        "stddev": 0.2501,
+        "mean": 0.6467,
+        "stddev": 0.2389,
         "min": 0.2,
         "max": 1.0
       },
       "time_seconds": {
-        "mean": 51.82,
-        "stddev": 29.2713,
-        "min": 18.2,
-        "max": 115.1
+        "mean": 45.49,
+        "stddev": 23.813,
+        "min": 23.3,
+        "max": 103.3
       },
       "tokens": {
         "mean": 0.0,
@@ -2639,8 +2639,8 @@
       }
     },
     "delta": {
-      "pass_rate": "+0.21",
-      "time_seconds": "-30.4",
+      "pass_rate": "+0.31",
+      "time_seconds": "-20.7",
       "tokens": "+0"
     }
   },

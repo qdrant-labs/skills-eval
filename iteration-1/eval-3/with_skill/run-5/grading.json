@@ -3,22 +3,22 @@
     {
       "text": "Recommends shard rotation as the preferred approach",
       "passed": true,
-      "evidence": "Recommends \"shard rotation with monthly shard keys\" as the preferred approach"
+      "evidence": "Recommends \"Migrate to Shard Rotation\" as the fix"
     },
     {
       "text": "Explains why filter-and-delete causes performance degradation (tombstones)",
       "passed": true,
-      "evidence": "Explains tombstone buildup from filter-and-delete degrades search performance until optimizer compacts segments"
+      "evidence": "Explains tombstone accumulation from filter-and-delete causing latency increase"
     },
     {
       "text": "Mentions that deleting a shard key reclaims resources instantly",
       "passed": true,
-      "evidence": "States \"drop the entire oldest shard key, which reclaims all resources instantly with zero tombstone overhead\""
+      "evidence": "States \"This reclaims all resources instantly. No tombstones, no optimizer pressure, no disk bloat.\""
     },
     {
       "text": "Describes the shard rotation workflow (create shard key per period, delete oldest)",
       "passed": true,
-      "evidence": "Describes workflow: create shard keys per month, ingest into current month, drop oldest at rollover"
+      "evidence": "Shows creating shard keys per month and dropping expired shard keys in the rotation cron"
     },
     {
       "text": "References the user-defined sharding documentation",

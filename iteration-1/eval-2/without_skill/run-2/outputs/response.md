@@ -1,27 +1,72 @@
-## You're hitting the collection-per-tenant wall. Here's what to do.
+This is a well-known scaling problem. The answer is **payload-indexed tenant isolation** with a single (or few) collections, not collection-per-tenant or naive grouping.
 
-5,000 collections is well past the practical limit (a few hundred). Each collection carries its own HNSW graph, WAL, optimizer thread, and segment metadata. At 5,000 you're burning RAM on overhead, starving the optimizer, and eventually hitting hard limits.
+## The core problem
 
-### The fix: shared collection with payload partitioning
+- **Collection-per-tenant**: Each collection has its own HNSW graph, WAL, optimizer thread, and segment metadata. At 800+ collections, the fixed overhead per collection dominates memory.
+- **Naive shared collection**: Without tenant-aware indexing, every search traverses the full HNSW graph and then post-filters, which kills latency.
 
-One collection. Every point gets a `tenant_id` field. You filter at query time.
+## The proper architecture
 
-**1. Create a single shared collection:**
+### 1. Single collection with indexed tenant field
 
 ```http
-PUT /collections/my_saas
+PUT /collections/main
 {
-  "vectors": { "size": 768, "distance": "Cosine" },
+  "vectors": {
+    "size": 768,
+    "distance": "Cosine"
+  },
   "optimizers_config": {
-    "default_segment_number": 2
+    "indexing_threshold": 20000
   }
 }
 ```
 
-**2. Create a tenant payload index with `is_tenant: true`** (this is critical):
+Add a keyword index on the tenant field:
 
 ```http
-PUT /collections/my_saas/index
+PUT /collections/main/index
+{
+  "field_name": "tenant_id",
+  "field_schema": "keyword"
+}
+```
+
+Every point gets a `tenant_id` in its payload:
+
+```json
+{
+  "id": 1,
+  "vector": [0.1, 0.2, ...],
+  "payload": {
+    "tenant_id": "tenant_abc"
+  }
+}
+```
+
+### 2. Search with tenant filter
+
+```http
+POST /collections/main/points/query
+{
+  "query": [0.1, 0.2, ...],
+  "filter": {
+    "must": [
+      { "key": "tenant_id", "match": { "value": "tenant_abc" } }
+    ]
+  },
+  "limit": 10
+}
+```
+
+With a keyword index on `tenant_id`, Qdrant uses **indexed filtering** rather than post-filtering the global graph. This is the key difference from your "grouping" attempt: the filter is applied during graph traversal, not after.
+
+### 3. Enable `is_tenant` (Qdrant 1.11+)
+
+If you're on Qdrant 1.11 or later, use the `is_tenant` flag. This tells the optimizer to build per-tenant HNSW subgraphs internally, giving you collection-per-tenant search quality without the overhead:
+
+```http
+PUT /collections/main/index
 {
   "field_name": "tenant_id",
   "field_schema": {
@@ -31,91 +76,49 @@ PUT /collections/my_saas/index
 }
 ```
 
-The `is_tenant` flag tells Qdrant to organize data on disk so that each tenant's vectors are stored sequentially. Without it, a filtered search scatters reads across the entire segment. With it, you get locality-aware sequential reads.
+This is the single most impactful config for your use case. It restructures internal segments so that each tenant's vectors are co-located and get their own graph structure.
 
-**3. Use `payload_m` instead of global HNSW:**
-
-For multi-tenant collections, you don't want a single massive HNSW graph where tenants' vectors are interleaved. Set `payload_m` in the HNSW config to build per-filter subgraphs:
+### 4. Optimizer tuning for 5000 tenants
 
 ```http
-PATCH /collections/my_saas
+PATCH /collections/main
 {
-  "hnsw_config": {
-    "payload_m": 16,
-    "m": 0
+  "optimizers_config": {
+    "indexing_threshold": 20000,
+    "max_segment_size": 500000,
+    "memmap_threshold": 50000
   }
 }
 ```
 
-Setting `m: 0` disables the global graph. `payload_m: 16` builds filterable subgraphs that respect tenant boundaries. This is what makes filtered search fast.
+- **`indexing_threshold: 20000`**: Prevents tiny segments from triggering HNSW builds. Small tenants (10k vectors) stay in a plain segment which is fast enough at that scale.
+- **`max_segment_size`**: Controls segment granularity. With `is_tenant`, the optimizer groups tenants into segments intelligently.
+- **`memmap_threshold: 50000`**: Offloads segments above 50k vectors to mmap, keeping RAM for hot tenants.
 
-**4. Query with tenant filter:**
+### 5. Scaling math
 
-```http
-POST /collections/my_saas/points/query
-{
-  "query": [0.1, 0.2, ...],
-  "filter": {
-    "must": [{ "key": "tenant_id", "match": { "value": "tenant_42" } }]
-  },
-  "limit": 10
-}
-```
+Your total data: 5000 tenants x ~50k avg vectors = ~250M vectors. For a single node:
 
-### If you outgrow payload partitioning: custom sharding
+- Without `is_tenant`: one HNSW graph over 250M vectors, filtered per query. Works but suboptimal.
+- With `is_tenant`: effectively per-tenant graphs, optimizer runs are scoped. Memory overhead is a fraction of 5000 separate collections.
 
-Once you pass ~10k tenants or tenants vary wildly in size, move to user-defined sharding. This lets you assign tenants to specific shards (and therefore specific nodes):
+If 250M vectors exceeds a single node's capacity, shard across nodes, but keep it as one collection with sharding, not multiple collections:
 
 ```http
-PUT /collections/my_saas
-{
-  "shard_number": 12,
-  "sharding_method": "custom",
-  "vectors": { "size": 768, "distance": "Cosine" }
-}
-```
-
-Then route a tenant to a shard:
-
-```http
-PUT /collections/my_saas/shards/mapping
-{
-  "shard_key": "tenant_42"
-}
-```
-
-You can also do **tiered multitenancy**: promote your largest tenants to dedicated shards while keeping small tenants on shared shards.
-
-### Sizing for your workload
-
-Back-of-envelope for 5,000 tenants at ~50k vectors avg (250M vectors total), 768 dimensions:
-
-- Full precision: `250M * 768 * 4 bytes * 1.5 = ~1.1 TB` RAM
-- With scalar quantization (INT8): **~290 GB** RAM
-- With binary quantization: **~36 GB** RAM (but check recall)
-
-Scalar quantization with rescoring is usually the sweet spot for SaaS workloads. Enable it:
-
-```http
-PUT /collections/my_saas
+PUT /collections/main
 {
   "vectors": { "size": 768, "distance": "Cosine" },
-  "quantization_config": {
-    "scalar": { "type": "int8", "always_ram": true }
-  }
+  "shard_number": 6,
+  "replication_factor": 2
 }
 ```
 
-### Migration path
+## Migration path
 
-1. Create the new shared collection with the tenant index and `payload_m`
-2. Migrate tenants in batches (upsert with `tenant_id` in payload)
-3. Dual-read during migration (old collection + new collection)
-4. Drop old per-tenant collections once verified
+1. Create the new single collection with the config above
+2. Create the `tenant_id` keyword index with `is_tenant: true`
+3. Migrate tenants in batches (use the upsert API, batch size 500-1000)
+4. Verify search quality per tenant against the old collection
+5. Delete old per-tenant collections as you go to free memory
 
-### What not to do
-
-- Don't skip `is_tenant: true` on the index. It's the difference between fast sequential reads and scattered random I/O.
-- Don't build a global HNSW graph (`m: 16`) on a multi-tenant collection. Use `payload_m` instead.
-- Don't create payload indexes after HNSW is built. Create them first.
-- Don't use separate collections for tenant isolation unless you have a legal/compliance requirement (e.g., per-tenant encryption keys). Payload filtering provides logical isolation.
+This is the standard pattern Qdrant recommends for multi-tenant SaaS. The `is_tenant` flag was added specifically because this question comes up so often.

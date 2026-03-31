@@ -2,13 +2,13 @@
   "expectations": [
     {
       "text": "Recommends reducing segment count (default_segment_number: 2)",
-      "passed": false,
-      "evidence": "No mention of reducing segment count or default_segment_number"
+      "passed": true,
+      "evidence": "Recommends setting default_segment_number to 2"
     },
     {
       "text": "Suggests quantization with always_ram=true",
       "passed": true,
-      "evidence": "Recommends scalar quantization with \"always_ram\": true"
+      "evidence": "Recommends scalar int8 quantization with always_ram: true"
     },
     {
       "text": "Mentions batch search API to amortize overhead",
@@ -22,8 +22,8 @@
     },
     {
       "text": "Only recommends horizontal scaling (replicas) after tuning is exhausted",
-      "passed": true,
-      "evidence": "Horizontal scaling is listed as step 7, last resort after all tuning steps"
+      "passed": false,
+      "evidence": "No mention of horizontal scaling or replicas at all"
     }
   ],
   "summary": {

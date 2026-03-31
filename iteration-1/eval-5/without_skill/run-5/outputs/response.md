@@ -1,24 +1,28 @@
-Two issues with your setup that make this upgrade risky:
 
-## Problem 1: Replication factor 1 means downtime during upgrades
 
-Rolling upgrades without downtime require **replication factor 2 or higher**. With RF=1, each shard exists on only one node. When that node restarts during upgrade, those shards are unavailable.
+Your devops team's plan has **two critical problems** that will likely cause downtime or data loss.
 
-## Problem 2: You must upgrade one minor version at a time
+## Problem 1: You cannot skip minor versions
 
-Storage compatibility is only guaranteed between adjacent minor versions. You cannot jump from 1.14 to 1.17 directly. The required path is:
+Storage compatibility is only guaranteed for **one minor version at a time**. Jumping 1.14 to 1.17 directly risks data corruption or failed startup.
+
+You must upgrade step by step:
 
 ```
-1.14 → 1.15 → 1.16 → 1.17
+1.14.x → 1.15.x → 1.16.x → 1.17.x
 ```
 
-That's **three separate upgrade cycles**, each with potential downtime.
+Each hop requires the cluster to be fully running on version N before upgrading to N+1.
 
-## Safest upgrade path
+## Problem 2: replication_factor 1 means rolling restart = downtime
 
-**Step 0: Increase replication factor (strongly recommended)**
+A rolling upgrade with zero downtime only works with **replication_factor 2 or higher**. With `replication_factor: 1`, each shard exists on exactly one node. When that node goes down for upgrade, those shards are unavailable. With a 2-node cluster, you lose roughly half your data availability on each restart.
 
-You have 2 nodes but RF=1, so you're not using them for redundancy. Before upgrading, increase RF to 2:
+This is incompatible with a 99.9% SLA.
+
+## What to do instead
+
+### Option A: Increase replication factor before upgrading (recommended)
 
 ```http
 PATCH /collections/{collection_name}
@@ -27,46 +31,49 @@ PATCH /collections/{collection_name}
 }
 ```
 
-Wait for all shards to replicate fully before proceeding. Verify with:
+Wait for shard replication to complete on every collection, then proceed with the step-by-step rolling upgrade. This gives you zero-downtime upgrades. After the upgrade, you can drop back to `replication_factor: 1` if storage is a concern.
 
-```http
-GET /collections/{collection_name}/cluster
+### Option B: Scheduled maintenance window
+
+If you can't increase replication (disk constraints, etc.):
+
+1. Schedule a maintenance window
+2. Stop all traffic
+3. **Snapshot every collection** before each version hop
+4. Upgrade one minor version at a time: 1.14 → 1.15 → 1.16 → 1.17
+5. Verify health after each hop before proceeding
+6. Restore traffic
+
+### Upgrade sequence (per minor version hop)
+
+```bash
+# 1. Update your SDK first to match the TARGET version
+# e.g., before upgrading server to 1.15, update SDK to 1.15.x
+
+# 2. Snapshot all collections (safety net)
+curl -X POST 'http://localhost:6333/collections/{name}/snapshots'
+
+# 3. Upgrade node 1: update image tag, restart
+# 4. Verify node 1 is healthy
+curl http://node1:6333/healthz
+
+# 5. Upgrade node 2: update image tag, restart
+# 6. Verify node 2 is healthy
+curl http://node2:6333/healthz
+
+# 7. Verify cluster consensus
+curl http://localhost:6333/cluster
+
+# Repeat for next minor version
 ```
-
-All shard replicas should show `"state": "Active"`.
-
-**Step 1: Upgrade SDKs first**
-
-At each step, upgrade your client SDK to the target minor version *before* upgrading the server. For example, upgrade SDK to 1.15.x, then upgrade the server to 1.15.x.
-
-**Step 2: Rolling upgrade, one minor version at a time**
-
-With RF=2, you can do rolling upgrades without downtime:
-
-1. Upgrade node 1 to 1.15. Wait for it to rejoin and all replicas to become `Active`.
-2. Upgrade node 2 to 1.15. Wait for all replicas to become `Active`.
-3. Repeat for 1.16, then 1.17.
-
-**Step 3: Verify after each minor version**
-
-After each step, confirm:
-- All collections are healthy (`GET /collections`)
-- All shard replicas are `Active` (`GET /collections/{name}/cluster`)
-- Search results are correct (run a sanity query)
-
-## If you cannot increase RF
-
-If you must stay at RF=1, you will have downtime at each step. In that case:
-
-1. **Snapshot every collection** before each upgrade: `POST /collections/{name}/snapshots`
-2. Upgrade one node at a time, but expect shard unavailability while that node is down
-3. Keep snapshots as rollback insurance
 
 ## Summary
 
-| Config | Downtime per step | Total steps | Risk |
-|---|---|---|---|
-| RF=1 (current) | Yes, per node restart | 3 | High, no redundancy |
-| RF=2 (recommended) | None (rolling) | 3 | Low |
+| Issue | Your plan | Fix |
+|---|---|---|
+| Version jump 1.14→1.17 | Skip 3 minors | Step through 1.15, 1.16, 1.17 |
+| replication_factor 1 | Rolling restart loses shards | Bump to 2 before upgrade, or use maintenance window |
+| SDK version | Not mentioned | Update SDK to target version **before** each server hop |
+| Backups | Not mentioned | Snapshot every collection before each hop |
 
-The single best thing you can do before starting is bump replication factor to 2. You already have the nodes for it.
+Do not swap the tag and rolling restart this weekend. You will either hit storage incompatibility errors or violate your SLA.

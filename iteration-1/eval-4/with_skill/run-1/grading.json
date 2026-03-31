@@ -3,27 +3,27 @@
     {
       "text": "Explains that adding nodes doesn't automatically redistribute data",
       "passed": true,
-      "evidence": "\"Qdrant doesn't automatically redistribute shards when you add nodes\""
+      "evidence": "\"Qdrant does not automatically rebalance shards when you add nodes\""
     },
     {
       "text": "Mentions the shard move API for redistribution",
       "passed": true,
-      "evidence": "\"Use the shard move API to manually redistribute\""
+      "evidence": "Shows the move_shard API with curl example"
     },
     {
       "text": "Recommends a shard count that's a multiple of node count",
       "passed": true,
-      "evidence": "\"Your shard count should be a multiple of your node count\""
+      "evidence": "\"shard_number should always be a multiple of your node count\" and recommends 5 or 10 shards for 5 nodes"
     },
     {
       "text": "Warns that resharding is expensive and time-consuming",
       "passed": false,
-      "evidence": "Does not warn that resharding is expensive and time-consuming"
+      "evidence": "Does not warn that resharding is expensive/time-consuming, only mentions \"some performance impact\""
     },
     {
       "text": "Mentions that resharding is only available in Qdrant Cloud",
       "passed": true,
-      "evidence": "\"Resharding (Qdrant Cloud only): increases shard count in place. Not available for self-hosted deployments.\""
+      "evidence": "\"If you're on Qdrant Cloud: resharding is available\" and \"If you're self-hosted: resharding is not available\""
     }
   ],
   "summary": {

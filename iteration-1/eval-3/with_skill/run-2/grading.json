@@ -3,27 +3,27 @@
     {
       "text": "Recommends shard rotation as the preferred approach",
       "passed": true,
-      "evidence": "Recommends \"Switch to shard rotation\" as the approach, calling it \"the recommended approach\""
+      "evidence": "Recommends \"Switch to Shard Rotation\" as the fix"
     },
     {
       "text": "Explains why filter-and-delete causes performance degradation (tombstones)",
       "passed": true,
-      "evidence": "Explains \"deleted points leave tombstones that degrade search until the optimizer compacts segments\""
+      "evidence": "Explains tombstones degrade search by polluting HNSW traversal, causing 15ms\u2192200ms regression"
     },
     {
       "text": "Mentions that deleting a shard key reclaims resources instantly",
       "passed": true,
-      "evidence": "States \"Dropping a shard key reclaims all resources instantly. No tombstones, no fragmentation, no optimizer overhead.\""
+      "evidence": "States \"dropping a shard key removes all data instantly\" and \"reclaims all resources immediately\""
     },
     {
       "text": "Describes the shard rotation workflow (create shard key per period, delete oldest)",
       "passed": true,
-      "evidence": "Shows creating one shard key per month and dropping the oldest when a new month starts"
+      "evidence": "Shows creating monthly shard keys, ingesting by period, and deleting expired keys via delete_shard_key"
     },
     {
       "text": "References the user-defined sharding documentation",
       "passed": true,
-      "evidence": "Links to the distributed_deployment docs for user-defined sharding"
+      "evidence": "Links to user-defined sharding documentation with URL"
     }
   ],
   "summary": {

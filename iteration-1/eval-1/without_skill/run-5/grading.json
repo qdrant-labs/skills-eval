@@ -3,33 +3,33 @@
     {
       "text": "Mentions quantization as a way to reduce memory usage",
       "passed": true,
-      "evidence": "Recommends scalar quantization to compress vectors 4x, reducing footprint from ~150GB to ~37GB"
+      "evidence": "Discusses scalar quantization memory calculations and searching against quantized vectors in RAM"
     },
     {
       "text": "Distinguishes between latency and throughput optimization",
-      "passed": true,
-      "evidence": "Explicitly distinguishes latency vs throughput optimization for segment count and HNSW tuning"
+      "passed": false,
+      "evidence": "Does not explicitly distinguish between latency and throughput optimization as concepts"
     },
     {
       "text": "Recommends checking RAM utilization before adding nodes",
       "passed": true,
-      "evidence": "Identifies memory pressure as root cause and recommends quantization to fit in RAM before adding nodes"
+      "evidence": "Step 1 is checking if vectors spilled out of RAM, and the scaling table says to investigate before buying hardware"
     },
     {
       "text": "Suggests increasing segment count for lower latency",
-      "passed": true,
-      "evidence": "Recommends increasing default_segment_number to 16 for latency optimization"
+      "passed": false,
+      "evidence": "Does not suggest increasing segment count; mentions dozens of small segments as a sign the optimizer is behind"
     },
     {
       "text": "Does not immediately jump to horizontal scaling",
       "passed": true,
-      "evidence": "Explicitly says \"Not yet\" to more nodes and advises trying quantization first, with horizontal scaling only as last resort"
+      "evidence": "Explicitly says \"Before spending money, investigate these in order\" and lists free fixes before scaling decisions"
     }
   ],
   "summary": {
-    "passed": 5,
-    "failed": 0,
+    "passed": 3,
+    "failed": 2,
     "total": 5,
-    "pass_rate": 1.0
+    "pass_rate": 0.6
   }
 }

@@ -1,52 +1,51 @@
-Qdrant doesn't automatically redistribute shards when you add nodes. You need to manually move shards using the shard move API.
+## Why nothing happened
 
-## The problem
+Qdrant does not automatically rebalance shards when you add nodes. Shards stay where they were created. With 2 shards on a 5-node cluster, you have 2 nodes with data and 3 nodes sitting idle.
 
-With 2 shards across 5 nodes, you can only place shards on 2 nodes (without replication). The other 3 nodes sit idle. **2 shards is too few for 5 nodes.**
+## Immediate fix: move shards manually
 
-## Immediate fix: move shards to new nodes
-
-Use the [shard move API](https://search.qdrant.tech/md/documentation/operations/distributed_deployment/?s=resharding) to manually redistribute:
+Use the shard move API to redistribute. With 2 shards across 5 nodes, you can only place each shard on one node, so 3 nodes will always be empty. You need to move shards to different nodes if the current placement is suboptimal, but you can't spread 2 shards across 5 nodes evenly.
 
 ```bash
-# Move shard 0 from node 1 to node 4
+# Move a shard from one node to another
 curl -X POST 'http://localhost:6333/collections/{collection_name}/cluster' \
   -H 'Content-Type: application/json' \
   -d '{
     "move_shard": {
       "shard_id": 0,
-      "from_peer_id": 1,
-      "to_peer_id": 4
+      "from_peer_id": 111,
+      "to_peer_id": 444
     }
   }'
 ```
 
-But with only 2 shards and 5 nodes, you can't evenly distribute. At best you put 1 shard per node and 3 nodes have nothing.
+Get peer IDs from `GET /cluster` and shard placement from `GET /collections/{collection_name}/cluster`.
 
-## Better fix: increase shard count
+## You should increase shard count
 
-Your shard count should be a multiple of your node count. For 5 nodes, you'd want 5 or 10 shards. The skill recommends **6-12 shards for 3-6 node clusters**.
+2 shards on 5 nodes is a bad ratio. The skill recommends **6-12 shards for 3-6 node clusters**. For 5 nodes, go with **5 or 10 shards** so they divide evenly across nodes.
 
-Two options:
+**However, there's a catch with resharding:**
 
-1. **Resharding** (Qdrant Cloud only): increases shard count in place. Not available for self-hosted deployments.
-
-2. **Migrate to a new collection**: create a new collection with the right shard count, then migrate data:
-   ```bash
-   curl -X PUT 'http://localhost:6333/collections/my_collection_v2' \
-     -H 'Content-Type: application/json' \
-     -d '{
-       "vectors": { "size": 768, "distance": "Cosine" },
-       "shard_number": 10,
-       "replication_factor": 2
-     }'
-   ```
-   Then re-index your data into the new collection.
+- If you're on **Qdrant Cloud**: resharding is available and works transparently during operations (with some performance impact). See the [resharding docs](https://search.qdrant.tech/md/documentation/operations/distributed_deployment/?s=resharding).
+- If you're **self-hosted**: resharding is not available. Your options are:
+  1. Create a new collection with the correct shard count (e.g., `shard_number: 10`) and migrate data into it
+  2. Over-provision shards on new collections going forward
 
 ## Recommended target config
 
-- **5 nodes, 10 shards, replication_factor: 2** gives 4 shard copies per node (10 shards x 2 replicas = 20 placements / 5 nodes = 4 per node). Even distribution, fault tolerant.
+```json
+{
+  "shard_number": 10,
+  "replication_factor": 2
+}
+```
 
-## Key takeaway
+This gives you 2 shards per node across 5 nodes, with each shard replicated once (20 shard placements total across 5 nodes = 4 per node). That's even distribution with fault tolerance.
 
-As the skill notes: **do not add nodes without rebalancing shards**, and **do not set shard_number that isn't a multiple of node count**. Over-provision shards initially to avoid this situation.
+## Key takeaways
+
+- Qdrant never auto-rebalances. Adding nodes just adds capacity; you must move or create shards explicitly.
+- `shard_number` should always be a multiple of your node count to avoid uneven distribution.
+- With `replication_factor: 2`, you can lose a node without downtime. With `replication_factor: 1`, you can't guarantee that even for point-level operations.
+- Don't scale down RAM on existing nodes after redistribution without load testing first.

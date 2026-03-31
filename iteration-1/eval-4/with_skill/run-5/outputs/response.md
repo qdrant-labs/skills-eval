@@ -1,44 +1,50 @@
-Qdrant doesn't automatically redistribute shards when you add nodes. You need to manually move shards using the shard move API.
+## Why nothing happened
 
-## The problem
+Qdrant does not automatically rebalance shards when you add nodes. Shards stay where they were created. With 2 shards on a 5-node cluster, you have 2 nodes with data and 3 empty nodes.
 
-You have 2 shards across 3 nodes, now 5 nodes. With only 2 shards, at most 2 nodes can hold primary data. The other 3 nodes sit idle. Adding nodes alone doesn't trigger rebalancing.
+## Immediate fix: move shards manually
 
-## How to redistribute
-
-Use the [cluster API to move shards](https://search.qdrant.tech/md/documentation/operations/distributed_deployment/?s=resharding) between nodes:
+Use the shard move API to redistribute. With 2 shards and 5 nodes, you can only place 1 shard per node on 2 of 5 nodes, so 3 nodes will always be idle. You need to move shards explicitly:
 
 ```bash
-POST /collections/{collection_name}/cluster
-{
-  "move_shard": {
-    "shard_id": 0,
-    "from_peer_id": 101,
-    "to_peer_id": 104
-  }
-}
+# Move shard from one node to another
+curl -X POST "http://localhost:6333/collections/{collection_name}/cluster" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "move_shard": {
+      "shard_id": 0,
+      "from_peer_id": {source_node_peer_id},
+      "to_peer_id": {target_node_peer_id}
+    }
+  }'
 ```
 
-Replace `peer_id` values with your actual node IDs. You can find them via:
+But this only moves shards around. It doesn't split them. You still only have 2 shards for 5 nodes.
 
-```bash
-GET /cluster
-```
+## The real problem: shard count
 
-## The deeper issue
+2 shards across 5 nodes is a bad ratio. You can't evenly distribute 2 shards across 5 nodes. This is exactly the situation the skill warns about:
 
-2 shards across 5 nodes is a poor fit. You can only place each shard on one node (plus replicas), so most nodes will remain underutilized. Your options:
+> Do not set `shard_number` that isn't a multiple of node count (uneven distribution)
 
-1. **Resharding** (Qdrant Cloud only): increase shard count to 5 or 10 so shards distribute evenly across all 5 nodes.
+**Recommended shard count for a 5-node cluster: 5 or 10 shards.** This gives you 1-2 shards per node with even distribution.
 
-2. **Use replication to spread load**: set `replication_factor: 3` or higher so replicas land on the extra nodes. This doesn't split data further but does spread read traffic.
+## How to fix the shard count
 
-3. **Recreate the collection** with a better shard count: create a new collection with `shard_number: 5` (or 10), then migrate data. This is the cleanest path for self-hosted deployments where resharding isn't available.
+Two options:
+
+1. **Resharding** (Qdrant Cloud only): Available via the [resharding API](https://search.qdrant.tech/md/documentation/operations/distributed_deployment/?s=resharding). This is transparent to operations but time-consuming as it moves large amounts of data between nodes.
+
+2. **Migrate to a new collection** (self-hosted): Create a new collection with `shard_number: 5` (or 10) and `replication_factor: 2`, then re-index your data into it. This is the recommended path for self-hosted deployments since resharding is not available there.
 
 ## Recommendation
 
-If you're on **Qdrant Cloud**, use resharding to go to 5 or 10 shards, then the distribution handles itself.
+If you're on **Qdrant Cloud**: use resharding to go to 5 or 10 shards, then the cluster will distribute evenly.
 
-If you're **self-hosted**, the best path is to create a new collection with `shard_number: 5` and `replication_factor: 2`, migrate your data, then swap. Over-provision shards slightly (e.g., 10) so future node additions don't require another migration.
+If you're **self-hosted**:
+1. Create a new collection with `shard_number: 10, replication_factor: 2` (10 shards gives you 2 per node with room to grow)
+2. Migrate data from the old collection
+3. Swap your application to the new collection
+4. Delete the old collection
 
-For the immediate fix, use the shard move API to at least place one shard per node pair, but know that 2 shards across 5 nodes will always leave capacity on the table.
+Also consider whether you actually need 5 nodes. The skill recommends 6-12 shards for 3-6 node clusters. If your data fits on 3 nodes, you could stay at 3 nodes with 6 shards and `replication_factor: 2` instead, which is the most basic recommended distributed configuration.

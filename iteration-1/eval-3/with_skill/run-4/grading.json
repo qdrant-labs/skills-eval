@@ -3,27 +3,27 @@
     {
       "text": "Recommends shard rotation as the preferred approach",
       "passed": true,
-      "evidence": "Recommends shard rotation as the preferred approach in the title and throughout"
+      "evidence": "Recommends \"Switch to Shard Rotation\" as the fix"
     },
     {
       "text": "Explains why filter-and-delete causes performance degradation (tombstones)",
       "passed": true,
-      "evidence": "Explains tombstoned points linger and get scanned during search, causing degradation"
+      "evidence": "Explains tombstone accumulation from filter-and-delete causing latency increase"
     },
     {
       "text": "Mentions that deleting a shard key reclaims resources instantly",
       "passed": true,
-      "evidence": "States \"dropping a shard key is an instant, atomic operation\" that reclaims resources"
+      "evidence": "States \"Dropping a shard key reclaims all resources instantly\""
     },
     {
       "text": "Describes the shard rotation workflow (create shard key per period, delete oldest)",
       "passed": true,
-      "evidence": "Describes creating shard keys per month and dropping the oldest when it falls outside the window"
+      "evidence": "Shows creating shard keys per month and dropping expired months"
     },
     {
       "text": "References the user-defined sharding documentation",
       "passed": true,
-      "evidence": "Links to user-defined sharding documentation at search.qdrant.tech"
+      "evidence": "Links to user-defined sharding docs"
     }
   ],
   "summary": {

@@ -1,64 +1,74 @@
-## Stop creating one collection per tenant
+## The Fix: Single Collection + Payload Partitioning
 
-You've hit the exact scaling wall the docs warn about. One collection per tenant doesn't scale past a few hundred, wastes resources (each collection maintains its own HNSW graph, WAL, optimizer threads), and you're already feeling it at 5000.
+Your instinct to move away from collection-per-tenant is correct. 800 collections is already past the practical limit. The shared collection approach failed because you're building a global HNSW graph, which means every search traverses vectors from all tenants. Here's the proper setup:
 
-## Recommended architecture: single shared collection with payload partitioning
+### 1. Single shared collection with a tenant payload index
 
-Migrate all tenants into **one collection** (or a small number of collections) and use a `tenant_id` payload field to partition data.
+Create one collection, store all vectors together, and add a `tenant_id` payload field marked as a tenant index:
 
-### Setup
+```json
+PUT /collections/my_collection/index
+{
+  "field_name": "tenant_id",
+  "field_schema": {
+    "type": "keyword",
+    "is_tenant": true
+  }
+}
+```
 
-1. **Create a single collection** with your vector config as normal.
+The `is_tenant: true` flag is critical. Without it, Qdrant builds one global HNSW graph and scans sequentially per tenant at query time, which is why your shared collection attempt was slow. With it, Qdrant builds per-tenant HNSW segments so each tenant search only touches that tenant's vectors.
 
-2. **Add a tenant index with `is_tenant: true`**:
-   ```json
-   PUT /collections/{collection}/index
-   {
-     "field_name": "tenant_id",
-     "field_schema": {
-       "type": "keyword",
-       "is_tenant": true
-     }
-   }
-   ```
-   This is critical. Without `is_tenant: true`, Qdrant won't optimize sequential reads per tenant, and query performance tanks.
+### 2. Query with tenant filter
 
-3. **Always filter by tenant_id in every query**:
-   ```json
-   {
-     "vector": [0.1, 0.2, ...],
-     "filter": {
-       "must": [{ "key": "tenant_id", "match": { "value": "customer_123" } }]
-     },
-     "limit": 10
-   }
-   ```
+Every search must include the tenant filter:
 
-### Why this works for your scale
+```json
+POST /collections/my_collection/points/query
+{
+  "query": [0.1, 0.2, ...],
+  "filter": {
+    "must": [{ "key": "tenant_id", "match": { "value": "tenant_123" } }]
+  }
+}
+```
 
-At ~5000 tenants with 10k-100k vectors each, you're in the "around 10k tenants" tier. Default payload partitioning handles this well. Total dataset is roughly 50M-500M vectors, which is manageable on a modest cluster.
+### 3. Tune HNSW for multi-tenant
 
-Read the full guide: [Multitenancy](https://search.qdrant.tech/md/documentation/manage-data/multitenancy/)
+Use `payload_m` instead of the default `m` parameter. This controls the HNSW graph connectivity for payload-partitioned segments and avoids wasting memory on a global graph:
 
-Specifically check [Partition by payload](https://search.qdrant.tech/md/documentation/manage-data/multitenancy/?s=partition-by-payload) and [Calibrate performance](https://search.qdrant.tech/md/documentation/manage-data/multitenancy/?s=calibrate-performance) for indexing and query tuning.
+```json
+PUT /collections/my_collection
+{
+  "vectors": { "size": 768, "distance": "Cosine" },
+  "hnsw_config": {
+    "payload_m": 16,
+    "m": 0
+  }
+}
+```
 
-### As you grow past ~100k tenants
+Setting `m: 0` disables the global HNSW entirely since you'll never search without a tenant filter.
 
-If tenant count grows significantly, switch to [custom sharding](https://search.qdrant.tech/md/documentation/operations/distributed_deployment/?s=user-defined-sharding) to assign tenants to specific shards by tenant ID hash. This localizes requests to specific nodes instead of broadcasting to all peers.
+### 4. Why this works for your scale
 
-### If some tenants become much larger than others
+With ~5,000 tenants at 10k-100k vectors each, you're in the sweet spot for the default payload partitioning strategy. The docs recommend this approach for up to ~10k tenants. Each tenant gets its own optimized HNSW segment, so search performance is proportional to tenant size, not total collection size.
 
-Use [tiered multitenancy](https://search.qdrant.tech/md/documentation/manage-data/multitenancy/?s=tiered-multitenancy) to promote large tenants to dedicated shards while small tenants stay on shared shards.
+Your memory problem disappears because one collection has one set of metadata overhead instead of 800+.
+
+### If you grow past 10k tenants
+
+Move to [custom sharding](https://search.qdrant.tech/md/documentation/operations/distributed_deployment/?s=user-defined-sharding) to assign tenants to specific shards by hash. This localizes requests to specific nodes instead of broadcasting to the whole cluster.
+
+### If some tenants are much larger than others
+
+Use [tiered multitenancy](https://search.qdrant.tech/md/documentation/manage-data/multitenancy/?s=tiered-multitenancy) to promote large tenants (say, those with 100k+ vectors) to dedicated shards while keeping small tenants on shared shards.
 
 ### Migration path
 
-1. Create the new shared collection with the tenant index
-2. Batch-copy vectors from each per-tenant collection into the shared collection, adding `tenant_id` to every point's payload
-3. Validate query results match between old and new
-4. Cut over reads, then decommission old collections
+1. Create the new single collection with the config above
+2. Migrate tenants in batches, inserting vectors with the `tenant_id` payload
+3. Validate search quality per tenant against the old collections
+4. Cut over and delete old collections
 
-### What not to do
-
-- Don't skip `is_tenant: true` on the tenant index
-- Don't build a global HNSW across all tenants (use `payload_m` parameter instead for tenant-scoped graph connections)
-- Don't use multiple collections unless you have a legal/compliance reason requiring per-tenant encryption keys
+Full docs: [Multitenancy](https://search.qdrant.tech/md/documentation/manage-data/multitenancy/) and [Calibrate performance](https://search.qdrant.tech/md/documentation/manage-data/multitenancy/?s=calibrate-performance).

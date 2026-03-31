@@ -1,7 +1,7 @@
 {
   "eval_id": 5,
   "eval_name": "eval-5",
-  "prompt": "we're running qdrant 1.14 and want to upgrade to 1.17. our cluster has replication factor 1 and 2 nodes. what's the safest upgrade path?",
+  "prompt": "we need to go from qdrant 1.14 to 1.17 this weekend. it's a 2-node cluster with replication_factor 1 and we're running in production with 99.9% uptime SLA. can we just swap the docker image tag to v1.17 and rolling restart? our devops team says that should work since qdrant is backward compatible",
   "assertions": [
     "States that storage compatibility is only guaranteed for one minor version",
     "Recommends upgrading step by step: 1.14 to 1.15 to 1.16 to 1.17",

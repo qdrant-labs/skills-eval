@@ -1,65 +1,59 @@
-You have two compounding risks here. Let me break them down.
 
-## Risk 1: Replication factor 1 means no rolling upgrade
 
-With `replication_factor: 1`, each shard exists on only one node. When that node goes down for upgrade, those shards are unavailable. **You cannot do a zero-downtime rolling upgrade.** Rolling upgrades require `replication_factor: 2` or higher.
+Your devops team's plan has **two critical problems** that will likely cause data loss or downtime. Let me break it down.
 
-## Risk 2: Three minor version gap requires step-by-step migration
+## Problem 1: You cannot jump from 1.14 to 1.17 directly
 
-Storage compatibility is only guaranteed between adjacent minor versions. You **cannot** jump directly from 1.14 to 1.17. You must go:
+Qdrant only guarantees storage compatibility between **consecutive minor versions**. Jumping 1.14 to 1.17 skips two versions and can corrupt data or fail to start.
 
+**You must upgrade step by step:**
 ```
-1.14 → 1.15 → 1.16 → 1.17
-```
-
-Each step involves a restart, and with RF=1, each restart means downtime.
-
-## Safest upgrade path
-
-### Option A: Increase replication first (recommended)
-
-Before upgrading, increase replication factor to 2 so you can do rolling upgrades with no downtime at each step:
-
-```http
-PATCH /collections/{collection_name}
-{
-    "replication_factor": 2
-}
+1.14.x → 1.15.x → 1.16.x → 1.17.x
 ```
 
-Wait for shard replication to complete on both nodes. Then do rolling upgrades one minor version at a time:
+Each step requires the cluster to be fully running on version N before moving to N+1.
 
-1. Upgrade node 1 to 1.15, wait for it to rejoin
-2. Upgrade node 2 to 1.15, wait for it to rejoin
-3. Repeat for 1.16, then 1.17
+## Problem 2: replication_factor 1 means zero-downtime rolling restart is impossible
 
-After finishing, you can drop replication factor back to 1 if storage is a concern.
+With `replication_factor: 1`, each shard exists on **exactly one node**. When that node goes down for upgrade, those shards are unavailable. There is no replica to serve traffic.
 
-### Option B: Upgrade with planned downtime
+Qdrant's zero-downtime rolling upgrade requires `replication_factor: 2` or higher, so at least one replica stays online while a node restarts.
 
-If you can't increase replication (e.g., not enough disk space for replicas):
+With your current setup, every restart causes a partial outage. Over 3 upgrade hops, that's at least 6 restart windows. This will violate your 99.9% SLA.
 
-1. **Take a snapshot** of every collection before starting:
+## Recommended plan
+
+**Before the upgrade weekend:**
+
+1. **Increase replication factor to 2** on all collections:
    ```http
-   POST /collections/{collection_name}/snapshots
+   PUT /collections/{collection_name}
+   {
+     "replication_factor": 2
+   }
    ```
-2. **Copy snapshots off-cluster** to safe storage
-3. Stop all nodes, upgrade both to 1.15, start both, verify health
-4. Repeat for 1.16, then 1.17
-5. At each step, verify with `GET /collections/{collection_name}` that status is `green`
+   Wait for all shards to report `Active` state on both nodes before proceeding. Monitor with `GET /collections/{collection_name}/cluster`.
 
-**Do not skip intermediate versions.** Even if the cluster appears to start, storage migration logic only handles one-version jumps. Skipping versions risks silent data corruption.
+2. **Update your client SDKs** to 1.15.x first (SDKs should be upgraded before the server, per Qdrant's recommendation).
 
-### SDK upgrades
+**During the upgrade (repeat for each version hop):**
 
-At each step, upgrade your client SDK **before** upgrading the server. For example, before moving the server to 1.15, update your SDK to 1.15 first. The old server (1.14) is backward-compatible with the 1.15 SDK for existing features.
+3. **Rolling restart one node at a time:**
+   - Stop node A, update image tag to next minor version, start node A
+   - Wait for node A to rejoin and all shards to sync (`Active` state)
+   - Stop node B, update image tag, start node B
+   - Wait for full sync again
 
-### Summary
+4. **Repeat step 3** for each hop: 1.14→1.15, then 1.15→1.16, then 1.16→1.17
 
-| | RF=1 (your current setup) | RF=2 (recommended) |
-|---|---|---|
-| Downtime per step | Yes (full cluster) | No (rolling) |
-| Steps | 3 (1.15, 1.16, 1.17) | 3 (1.15, 1.16, 1.17) |
-| Risk | High without snapshots | Low |
+5. **Upgrade client SDKs** to match each version as you go (or at minimum, upgrade to 1.17.x after the final server hop).
 
-**Strong recommendation:** go with Option A. The temporary disk cost of RF=2 during the upgrade is worth the safety and availability.
+**After the upgrade:**
+
+6. Optionally drop replication factor back to 1 if storage is a concern (though keeping it at 2 is strongly recommended for production with an uptime SLA).
+
+## Time estimate concern
+
+Three version hops with rolling restarts and sync waits on a 2-node cluster is not a quick operation. Each hop needs time for shard synchronization after each node restart. Budget the full weekend and test the process in staging first if possible.
+
+**TL;DR:** Do not swap the tag directly to 1.17. You will skip storage migrations. And do not rolling-restart with replication_factor 1, as you will have downtime on every restart. Fix the replication factor first, then step through each minor version.
